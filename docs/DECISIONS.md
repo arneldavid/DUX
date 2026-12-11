@@ -28,3 +28,9 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 9. **Company pages can be captured (spec change approved by the user).** Most LinkedIn jobs are posted under a company, so the second capture button works on `linkedin.com/company/...` as well as `linkedin.com/in/...`. The button label follows the page type. Company capture never overwrites job-card values the user already has, and it only reads the page the user is viewing, on a click (spec section 3 unchanged). SPEC.md sections 7 and 14 were updated to match.
 10. **Card 2 is optional enrichment, not a required step.** Job-post capture already provides the basic fields in most cases. The UI text now says this clearly, and the button labels were changed to **Capture company details** / **Capture recruiter details**.
 11. **Job capture also pre-fills card 2 when possible.** On LinkedIn job pages, card-1 capture now extracts company profile and recruiter details shown on the same post and places them into card 2 automatically. Users only need to open a separate profile/company page when those details are missing.
+
+## 2026-12-11 - Milestone 3
+
+1. **Letter-generation core shipped before downloads/context-menu Q&A.** The milestone now includes prompt building, generation/refinement/short-message, usage cost display and profile editing; PDF/Word export and "Answer with DUX" are deferred follow-up work.
+2. **Background-only API path maintained.** All Claude calls remain in the background worker (`letter.generate`, `letter.refine`, `letter.shortMessage`), so the UI still never sees API keys.
+3. **Streaming UI effect is local for now.** The result appears progressively in the textarea after a completed API response to keep the writing experience responsive while preserving the existing typed request/response message bus. True network streaming events are a follow-up.

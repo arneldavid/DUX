@@ -7,6 +7,7 @@ import { readVersioned, writeVersioned } from '../storage/versioned';
 import { WriteDraftSchema } from '../features/capture/draft';
 import { DuxError } from '../shared/errors';
 import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../features/capture/service';
+import { generateLetter, refineLetter, shortMessage } from '../features/letters/service';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
 export default defineBackground(() => {
@@ -38,6 +39,21 @@ export default defineBackground(() => {
     'capture.run': ({ kind }) => captureActiveTab(kind),
     'draft.get': () => readVersioned(chromeKv, STORAGE_KEYS.writeDraft, WriteDraftSchema, WriteDraftSchema.parse({})),
     'draft.save': async (d) => void (await writeVersioned(chromeKv, STORAGE_KEYS.writeDraft, WriteDraftSchema, d)),
+    'letter.generate': async ({ draft, options }) => {
+      const key = (await secrets.get()).claudeApiKey;
+      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
+      return generateLetter(claude, key, await profile.get(), draft, options);
+    },
+    'letter.refine': async ({ currentLetter, instruction, options }) => {
+      const key = (await secrets.get()).claudeApiKey;
+      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
+      return refineLetter(claude, key, await profile.get(), currentLetter, instruction, options);
+    },
+    'letter.shortMessage': async ({ letterText, model }) => {
+      const key = (await secrets.get()).claudeApiKey;
+      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
+      return shortMessage(claude, key, await profile.get(), letterText, model);
+    },
     'panel.mode': () => ({ sidePanel: hasSidePanel }),
   };
   listen(handlers);
@@ -58,6 +74,7 @@ export default defineBackground(() => {
     }
   });
 });
+
 
 
 

@@ -7,7 +7,7 @@ A personal Chrome and Brave extension that helps you apply for jobs faster and b
 - **Track** every application in one place, locally and optionally in your own Airtable base (milestones 5 and 7).
 - **Snippets**: saved text you can copy or insert into any web form (milestone 6).
 
-> **Status: milestone 2 of 8 (capture).** The side panel, settings, Claude key test and page capture (LinkedIn job, LinkedIn profile, any other job page) work. Letters, tracker and snippets are placeholders for now. See [CHANGELOG.md](CHANGELOG.md).
+> **Status: milestone 3 of 8 (letters core).** Capture works, and you can now generate/refine/copy cover letters and short intro messages. Tracker, snippets, downloads and Answer-with-DUX are still in later milestones. See [CHANGELOG.md](CHANGELOG.md).
 
 The full product spec is in [SPEC.md](SPEC.md). Design choices that differ from the spec are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -56,6 +56,19 @@ Good to know:
 - Capture is disabled, with a hint, on browser pages, the Web Store, PDFs and LinkedIn pages that are not a job or a profile.
 - Your edits are kept while you switch tabs or close the panel. **New application** clears them.
 - If LinkedIn changes its layout and a field shows *not found*, fill it in by hand; the main text is still captured. Selector editing in Settings comes in a later milestone.
+
+## Generating letters (milestone 3 core)
+
+1. In **Settings → My profile**, paste your resume and about-me text, then save.
+2. In **Write**, capture a job post first.
+3. In card 3 (**Generate letter**), choose tone, length, model and optional emphasis, then click **Generate cover letter**.
+4. In card 4 (**Result**), edit as needed, then copy.
+5. Use refinement buttons (**Shorter**, **More formal**, **Warmer**) or the custom instruction box.
+6. Use **Short message version** to create a brief LinkedIn/email intro.
+
+Notes:
+- Contact details are removed from resume text before it is sent to Claude, then added back to the letter locally in the signature block.
+- The cost line is an estimate from token usage and local model prices.
 
 ## Developing
 

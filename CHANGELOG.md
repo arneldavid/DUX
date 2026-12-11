@@ -1,5 +1,24 @@
 ﻿# Changelog
 
+## 2026-12-11 - Milestone 3: Letters (core)
+
+### Added
+- Generate card in Write tab: tone chips, length selector, model selector, effort and extra emphasis.
+- Result card: editable letter text, word count, usage tokens and estimated cost line, copy, regenerate and refinement actions (Shorter, More formal, Warmer, custom instruction).
+- Short message version button (300-char intro text) with copy.
+- Background letter service (`letter.generate`, `letter.refine`, `letter.shortMessage`) using the existing Claude client in the background worker only.
+- Prompt builder with XML-style tagged context, untrusted-content guard, style samples and banned phrases.
+- Contact stripping before API calls (phone/email/address removed from resume text) and local signature append after generation.
+- Settings → My profile card for resume/about-me/full name/sign-off/contact details/style samples/banned phrases.
+- Unit tests for prompt building and letter service.
+
+### Changed
+- Job capture now pre-fills recruiter/company context more consistently for letter generation.
+- The Write flow now continues through all four cards: Job post → Extra details → Generate letter → Result.
+
+### Notes
+- Download PDF/Word and "Answer with DUX" context-menu flow are still pending follow-up work.
+
 ## 2026-12-11 - Milestone 2: Capture
 
 ### Added

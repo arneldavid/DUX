@@ -1,6 +1,7 @@
 ﻿import type { Profile, Settings } from '../storage/schema';
 import type { WriteDraft } from '../features/capture/draft';
 import type { CaptureKind, CaptureResult, PageType } from '../features/capture/types';
+import type { LetterOptions, LetterResult } from '../features/letters/types';
 
 /** Every message between UI and background is defined here (spec section 4). Add a feature = add types. */
 export interface MessageMap {
@@ -19,6 +20,9 @@ export interface MessageMap {
   'capture.run': { req: { kind: CaptureKind }; res: CaptureResult };
   'draft.get': { req: void; res: WriteDraft };
   'draft.save': { req: WriteDraft; res: void };
+  'letter.generate': { req: { draft: WriteDraft; options: LetterOptions }; res: LetterResult };
+  'letter.refine': { req: { currentLetter: string; instruction: string; options: LetterOptions }; res: LetterResult };
+  'letter.shortMessage': { req: { letterText: string; model: string }; res: LetterResult };
   'panel.mode': { req: void; res: { sidePanel: boolean } };
 }
 export type MessageType = keyof MessageMap;
@@ -26,6 +30,7 @@ export type Req<T extends MessageType> = MessageMap[T]['req'];
 export type Res<T extends MessageType> = MessageMap[T]['res'];
 
 export type Envelope<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
+
 
 
 
