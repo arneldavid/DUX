@@ -17,11 +17,13 @@ export interface LayoutJob {
   recruiterName: string;
   recruiterProfileUrl: string;
   recruiterTitle: string;
+  companyAbout: string;
 }
 
 const HEADING = /^about the job$/i;
 const POSTED = /\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago/i;
 const STOP = /^(about the company|meet the hiring team|company photos|similar jobs|people also viewed|job search faster with premium|activate premium)$/i;
+const STOP_COMPANY = /^(similar jobs|people also viewed|job search faster with premium|meet the hiring team|company photos|learn more|show more)$/i;
 const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
 
 function findHeading(doc: Document): Element | undefined {
@@ -86,6 +88,21 @@ function parseRecruiter(pane: Element, url: string): { name: string; profileUrl:
   return { name: '', profileUrl: '', title: '' };
 }
 
+function parseCompanyAbout(lines: string[]): string {
+  const idx = Math.max(...lines.map((l, i) => (/^about the company$/i.test(l) ? i : -1)));
+  if (idx < 0) return '';
+  const out: string[] = [];
+  let size = 0;
+  for (const line of lines.slice(idx + 1)) {
+    if (STOP_COMPANY.test(line)) break;
+    if (line.length < 2 || /^(…\s*more|show more|learn more)$/i.test(line)) continue;
+    out.push(line);
+    size += line.length;
+    if (size >= 1200) break;
+  }
+  return out.join('\n').trim();
+}
+
 export function readLinkedinLayout(doc: Document, url: string): LayoutJob | undefined {
   if (!doc.body) return undefined;
   const heading = findHeading(doc);
@@ -123,6 +140,7 @@ export function readLinkedinLayout(doc: Document, url: string): LayoutJob | unde
   }
 
   const recruiter = parseRecruiter(pane, url);
+  const companyAbout = parseCompanyAbout(lines);
   return {
     roleTitle,
     company,
@@ -133,5 +151,6 @@ export function readLinkedinLayout(doc: Document, url: string): LayoutJob | unde
     recruiterName: recruiter.name,
     recruiterProfileUrl: recruiter.profileUrl,
     recruiterTitle: recruiter.title,
+    companyAbout,
   };
 }

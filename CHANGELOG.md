@@ -37,6 +37,9 @@
 ### UI
 - Tracker controls were adjusted to prevent action-button clipping in narrow panel layouts.
 
+### Fixed
+- LinkedIn job capture now extracts the separate **About the company** section and stores it as company summary, instead of relying only on job-description text.
+
 ## 2026-12-11 - Milestone 3: Letters (core)
 
 ### Added

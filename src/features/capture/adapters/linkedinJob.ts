@@ -61,6 +61,7 @@ export const linkedinJobAdapter: SiteAdapter = {
         location: pick(sel.location, layout?.location, job?.location),
         workType: wt,
         companyLink: companyLink ? field(companyLink, 'selector') : field(layout?.companyLink, 'layout'),
+        companySummary: field(layout?.companyAbout, 'layout'),
         recruiterName: field(layout?.recruiterName, 'layout'),
         recruiterProfileUrl: field(layout?.recruiterProfileUrl, 'layout'),
         recruiterTitle: field(layout?.recruiterTitle, 'layout'),

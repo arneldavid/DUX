@@ -68,6 +68,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
       if (kind === 'job') {
         const f = res.fields;
         const autoSummary = deriveCompanySummaryFromJobText(res.mainText);
+        const layoutSummary = f.companySummary?.value ?? '';
         update({
           ...draft,
           job: res,
@@ -83,7 +84,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             title: f.recruiterTitle?.value || draft.recruiterForm.title,
             profileUrl: f.recruiterProfileUrl?.value || draft.recruiterForm.profileUrl,
           },
-          companySummary: draft.companySummary || autoSummary,
+          companySummary: draft.companySummary || layoutSummary || autoSummary,
         });
       } else if (kind === 'company') {
         const f = res.fields;
