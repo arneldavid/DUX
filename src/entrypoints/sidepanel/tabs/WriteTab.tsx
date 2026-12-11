@@ -2,6 +2,7 @@
 import { Crosshair, RefreshCw, RotateCcw, UserRound } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
+import { requestSiteAccess } from '../siteAccess';
 import { captureHint } from '../../../features/capture/pageInfo';
 import { WriteDraftSchema, type WriteDraft } from '../../../features/capture/draft';
 import type { CaptureKind } from '../../../features/capture/types';
@@ -17,7 +18,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const [draft, setDraft] = useState<WriteDraft>(EMPTY);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<CaptureKind | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; needsAccess: boolean; kind: CaptureKind } | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -33,7 +34,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
 
   async function capture(kind: CaptureKind) {
     setBusy(kind);
-    setError('');
+    setError(null);
     try {
       const res = await send('capture.run', { kind });
       if (kind === 'job') {
@@ -58,10 +59,18 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
         });
       }
     } catch (e) {
-      setError(toDuxError(e).message);
+      const err = toDuxError(e);
+      setError({ message: err.message, needsAccess: err.code === 'no_access', kind });
     } finally {
       setBusy(null);
     }
+  }
+
+  // Asking for permission has to happen directly inside the click, before any await.
+  async function allowAndRetry(kind: CaptureKind) {
+    const granted = page ? await requestSiteAccess(page.url) : false;
+    if (granted) await capture(kind);
+    else setError({ message: 'Access was not granted. DUX can only read this page if you allow it.', needsAccess: true, kind });
   }
 
   const jobHint = page ? captureHint(page.pageType, 'job') : 'Checking this page…';
@@ -77,13 +86,22 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             {busy === 'job' ? 'Capturing…' : job ? 'Recapture' : 'Capture job'}
           </Button>
           {(job || recruiter) && (
-            <Button variant="ghost" icon={<RotateCcw size={18} />} onClick={() => { update(EMPTY); setError(''); toast('Started a new application.'); }}>
+            <Button variant="ghost" icon={<RotateCcw size={18} />} onClick={() => { update(EMPTY); setError(null); toast('Started a new application.'); }}>
               New application
             </Button>
           )}
         </div>
         {jobHint && <p className="mt-2 text-xs text-muted">{jobHint}</p>}
-        {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+        {error && (
+          <div role="alert" className="mt-2 flex flex-col items-start gap-2">
+            <p className="text-sm text-danger">{error.message}</p>
+            {error.needsAccess && page?.domain && (
+              <Button variant="secondary" onClick={() => allowAndRetry(error.kind)}>
+                Allow DUX on {page.domain}
+              </Button>
+            )}
+          </div>
+        )}
 
         {job && (
           <div className="mt-4 flex flex-col gap-3">
@@ -130,3 +148,5 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     </div>
   );
 }
+
+

@@ -51,7 +51,7 @@ Open **Settings**, paste your Claude API key and press **Save and test**. The ke
 
 Good to know:
 
-- **Capture needs your click on DUX.** Browsers only let an extension read a page after you click the DUX toolbar icon (or press Alt+Shift+D) on that tab. If you open a job in a new tab, click the DUX icon once on it, then press Capture. If DUX says it can't read the page, that is why.
+- **Allowing a site.** Browsers only let an extension read a page it has permission for. If DUX says it isn't allowed to read the page, press **Allow DUX on <site>** and accept the browser's prompt; DUX then captures straight away. The permission is per site and you can remove it any time in the extension's details page. DUX still reads a page only when you press Capture, including on LinkedIn.
 - Capture is disabled, with a hint, on browser pages, the Web Store, PDFs and LinkedIn pages that are not a job or a profile.
 - Your edits are kept while you switch tabs or close the panel. **New application** clears them.
 - If LinkedIn changes its layout and a field shows *not found*, fill it in by hand; the main text is still captured. Selector editing in Settings comes in a later milestone.
@@ -97,4 +97,5 @@ LinkedIn's User Agreement prohibits extensions that scrape or automate activity 
 ## License
 
 MIT (the LICENSE file is added before the repository is made public).
+
 

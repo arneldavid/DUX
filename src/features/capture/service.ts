@@ -43,8 +43,12 @@ export async function captureActiveTab(kind: CaptureKind, maxChars?: number): Pr
     return CaptureResultSchema.parse(out.result);
   } catch (e) {
     if (e instanceof DuxError) throw e;
-    throw new DuxError('no_access', "DUX can't read this page. Click the DUX icon on the page you want to capture, then try again.");
+    // The browser's own wording (e.g. missing host permission) is safe to show and makes problems much easier to diagnose.
+    const reason = e instanceof Error ? e.message : '';
+    throw new DuxError('no_access', `DUX isn't allowed to read this page yet.${reason ? ` (${reason})` : ''}`);
   }
 }
 
 export { guessCompanyWebsite };
+
+

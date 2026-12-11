@@ -15,10 +15,12 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 ## 2026-12-11 - Milestone 2
 
 1. **jsdom (dev-only) for tests.** Adapters are tested against saved HTML, which needs a DOM outside the browser. jsdom is a dev dependency only and is not in the built extension. Approved by the user.
-2. **Capture needs `activeTab`, which needs a click on DUX.** Chrome and Brave grant `activeTab` when the user clicks the toolbar icon or presses the shortcut, and drop it when the tab is closed or navigates elsewhere. So on a new tab, click the DUX icon once before Capture; DUX explains this if the page can't be read. Staying with `activeTab` keeps DUX from having standing access to every site (spec section 4). It can be revisited if it proves annoying.
+2. **Per-site access button instead of relying on ctiveTab.** In the side panel, ctiveTab is not reliably granted for the tab being viewed (it is tied to clicking the toolbar icon on that tab), and testing showed capture failing on a LinkedIn job page. DUX now shows the browser's real error and an **Allow DUX on <site>** button that requests that one site as an optional host permission (already declared in the manifest, spec section 4). Access is only requested on a click, only for the current site, and removable by the user. Capture itself still happens only when the user presses Capture; the LinkedIn rules in spec section 3 are unchanged.
 3. **Page rules and selectors are built-in config for now.** They live in `features/capture/config.ts`, validated by a Zod schema, ready for the Settings editor, which comes later (spec section 12). The `linkedin-other` rule matches every other LinkedIn page, so generic capture can never run on LinkedIn (spec rule 1).
 4. **Capture script runs in the isolated world and passes data through globals.** The background sets the input, injects `capture.js` (a WXT unlisted script), then reads and deletes the output. Nothing stays on the page, and the page's own scripts can't see it.
 5. **Layer 3 (optional Haiku extraction) is not built yet.** Spec section 7 calls it optional and it needs the Claude client work in milestone 3. When no description is found DUX shows a warning and manual paste, as the spec requires.
 6. **Company website.** Filled from schema.org data when present, otherwise from the page's own address unless it's a job board or ATS host.
 7. **Links.** Links are collected from the captured page only (max 100, absolute, de-duplicated); DUX never opens or follows any of them.
+
+
 
