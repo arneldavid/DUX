@@ -21,6 +21,8 @@
 ### Fixed
 - Tracker full-page date inputs now keep consistent width and alignment in both the filter row and follow-up column.
 - Snippet popup now auto-activates on allowed pages when focusing editable fields (when popup is enabled).
+- Snippet popup insertion is now more reliable when selecting a popup item after focus changes.
+- Snippet popup now docks in the bottom-right corner to avoid overlap with browser-native autofill dropdowns.
 
 ### Changed
 - Removed the starter-snippets action from the Snippets tab.

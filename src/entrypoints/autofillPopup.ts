@@ -8,24 +8,32 @@ type PopupState = {
 function insertTextIntoField(target: HTMLElement, text: string): boolean {
   if (target instanceof HTMLInputElement) {
     if (['password', 'file', 'hidden'].includes(target.type)) return false;
+    if (target.readOnly || target.disabled) return false;
+    target.focus();
     const start = target.selectionStart ?? target.value.length;
     const end = target.selectionEnd ?? target.value.length;
     target.setRangeText(text, start, end, 'end');
+    target.dispatchEvent(new Event('beforeinput', { bubbles: true }));
     target.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
     target.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   }
   if (target instanceof HTMLTextAreaElement) {
+    if (target.readOnly || target.disabled) return false;
+    target.focus();
     const start = target.selectionStart ?? target.value.length;
     const end = target.selectionEnd ?? target.value.length;
     target.setRangeText(text, start, end, 'end');
+    target.dispatchEvent(new Event('beforeinput', { bubbles: true }));
     target.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
     target.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   }
   if (target.isContentEditable) {
+    target.focus();
     const ok = document.execCommand('insertText', false, text);
     if (!ok) target.textContent = `${target.textContent ?? ''}${text}`;
+    target.dispatchEvent(new Event('beforeinput', { bubbles: true }));
     target.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
     target.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
@@ -48,6 +56,11 @@ export default defineUnlistedScript(() => {
 
   let focused: HTMLElement | null = null;
   let state: PopupState | null = null;
+
+  const resolveTarget = (): HTMLElement | null => {
+    if (focused && focused.isConnected) return focused;
+    return editableTarget(document.activeElement);
+  };
 
   const root = document.createElement('div');
   root.id = 'dux-snippet-popup-root';
@@ -111,9 +124,13 @@ export default defineUnlistedScript(() => {
         btn.style.borderRadius = '10px';
         btn.style.padding = '6px 8px';
         btn.style.marginBottom = '6px';
+        btn.onmousedown = (event) => {
+          event.preventDefault();
+        };
         btn.onclick = () => {
-          if (!focused) return;
-          if (!insertTextIntoField(focused, snippet.value)) return;
+          const target = resolveTarget();
+          if (!target) return;
+          if (!insertTextIntoField(target, snippet.value)) return;
           void chrome.runtime.sendMessage({ type: 'snippets.markUsed', payload: { id: snippet.id } });
           root.style.display = 'none';
         };
@@ -164,10 +181,10 @@ export default defineUnlistedScript(() => {
     root.style.display = 'block';
   };
 
-  const place = (el: HTMLElement) => {
-    const r = el.getBoundingClientRect();
-    const x = Math.min(window.innerWidth - 292, Math.max(8, r.left));
-    const y = Math.min(window.innerHeight - 312, r.bottom + 6);
+  const place = () => {
+    // Keep away from browser/native autofill dropdowns that usually appear below inputs.
+    const x = Math.max(8, window.innerWidth - 300);
+    const y = Math.max(8, window.innerHeight - 320);
     root.style.left = `${x}px`;
     root.style.top = `${y}px`;
   };
@@ -182,8 +199,13 @@ export default defineUnlistedScript(() => {
       root.style.display = 'none';
       return;
     }
-    place(focused);
+    place();
     void open();
+  });
+
+  window.addEventListener('resize', () => {
+    if (root.style.display === 'none') return;
+    place();
   });
 
   document.addEventListener('keydown', (event) => {
