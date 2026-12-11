@@ -79,6 +79,17 @@ export default defineBackground(() => {
     }
   };
 
+  const maybeInjectAutofillPopup = async (tab?: chrome.tabs.Tab) => {
+    if (!tab?.id || !tab.url) return;
+    const allow = canAutofillUrl(tab.url, await settings.get());
+    if (!allow.ok) return;
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['/autofillPopup.js'] });
+    } catch {
+      // Ignore unsupported pages and missing host-access pages.
+    }
+  };
+
   const updateBadge = async () => {
     const count = dueFollowUps(await applications.list());
     await chrome.action.setBadgeText({ text: count > 0 ? String(count) : '' });
@@ -288,6 +299,7 @@ export default defineBackground(() => {
   listen(handlers);
   void updateBadge();
   void refreshSnippetContextMenus();
+  void chrome.tabs.query({ active: true, lastFocusedWindow: true }).then((tabs) => maybeInjectAutofillPopup(tabs[0])).catch(() => {});
 
   // Open the same app as a side panel; if the browser has no side panel API, fall back to a popup.
   if (hasSidePanel) {
@@ -331,6 +343,16 @@ export default defineBackground(() => {
     if (!inserted) return;
     await snippets.save({ ...snippet, useCount: snippet.useCount + 1, lastUsedAt: new Date().toISOString() });
     await refreshSnippetContextMenus();
+  });
+
+  chrome.tabs.onActivated.addListener(async ({ tabId }) => {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    await maybeInjectAutofillPopup(tab);
+  });
+
+  chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+    if (changeInfo.status !== 'complete' && !changeInfo.url) return;
+    await maybeInjectAutofillPopup(tab.id === tabId ? tab : undefined);
   });
 });
 

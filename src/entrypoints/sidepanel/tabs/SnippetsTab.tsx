@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
-import { Copy, Eye, EyeOff, Pin, PinOff, Plus, Trash2, WandSparkles } from 'lucide-react';
+import { Copy, Eye, EyeOff, Pin, PinOff, Plus, Trash2 } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { newId, nowIso } from '../../../shared/utils';
 import { SNIPPET_CATEGORIES, type Settings, type Snippet } from '../../../storage/schema';
@@ -124,23 +124,17 @@ export function SnippetsTab() {
         />
         <div className="mt-2 flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => void addSnippet()} icon={<Plus size={16} />}>Add snippet</Button>
-          {!snippets.length && (
-            <Button
-              variant="ghost"
-              onClick={async () => {
-                const { created } = await send('snippets.seedStarter');
-                setSnippets(await send('snippets.list'));
-                toast(created ? `Added ${created} starter snippets.` : 'Snippets already exist.');
-              }}
-              icon={<WandSparkles size={16} />}
-            >
-              Add starter snippets
-            </Button>
-          )}
           <Button
             variant="ghost"
             onClick={async () => {
               const current = settings?.autofill ?? { enabled: false, mode: 'icon' as const, allowedSites: [], blockedSites: ['linkedin.com'] };
+              if (!current.enabled) {
+                const granted = await chrome.permissions.request({ origins: ['https://*/*', 'http://*/*'] });
+                if (!granted) {
+                  toast('Allow site access first to use on-page snippet popup.', 'error');
+                  return;
+                }
+              }
               const next = await send('settings.update', {
                 autofill: {
                   enabled: !current.enabled,
@@ -156,7 +150,10 @@ export function SnippetsTab() {
             {settings?.autofill.enabled ? 'Disable popup' : 'Enable popup'}
           </Button>
         </div>
-        <p className="mt-1 text-xs text-muted">Shortcut: Alt+Shift+S on an allowed site. Popup is blocked on LinkedIn and password fields.</p>
+        <p className="mt-1 text-xs text-muted">
+          Popup status: <span className={settings?.autofill.enabled ? 'text-success' : 'text-danger'}>{settings?.autofill.enabled ? 'Enabled' : 'Disabled'}</span> · Click any text field on allowed sites.
+        </p>
+        <p className="mt-1 text-xs text-muted">Shortcut: Alt+Shift+S. Popup is blocked on LinkedIn and password fields.</p>
 
         <div className="mt-3 rounded-xl border border-[var(--card-border)] p-3">
           <p className="mb-2 text-xs font-medium text-muted">New snippet</p>
@@ -234,7 +231,7 @@ export function SnippetsTab() {
               </section>
             ) : null
           ))}
-          {!filtered.length && <p className="text-sm text-muted">No snippets found.</p>}
+          {!filtered.length && <p className="text-sm text-muted">No snippets yet. Add your first snippet above.</p>}
         </div>
       </Card>
     </div>

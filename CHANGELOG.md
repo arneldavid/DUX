@@ -20,6 +20,11 @@
 
 ### Fixed
 - Tracker full-page date inputs now keep consistent width and alignment in both the filter row and follow-up column.
+- Snippet popup now auto-activates on allowed pages when focusing editable fields (when popup is enabled).
+
+### Changed
+- Removed the starter-snippets action from the Snippets tab.
+- Snippets tab now shows clearer popup enabled/disabled status and requests site access when enabling popup mode.
 
 ## 2026-12-11 - Milestone 5: Tracker
 

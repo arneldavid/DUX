@@ -107,6 +107,7 @@ Notes:
 - You can insert a snippet directly into the currently focused field on an allowed site.
 - Right-click on any editable field and choose **Insert with DUX** from the context menu.
 - Shortcut **Alt+Shift+S** opens the snippet popup on the current page.
+- Use **Enable popup / Disable popup** in the Snippets tab to control automatic on-focus popup behavior.
 - The in-page popup is blocked on `linkedin.com` and on password fields.
 
 ## Developing
