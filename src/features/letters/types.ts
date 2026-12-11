@@ -10,6 +10,7 @@ export interface LetterOptions {
   model: string;
   effort: Effort;
   emphasis: string;
+  maxChars?: number;
 }
 
 export interface LetterUsage {

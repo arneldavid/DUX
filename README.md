@@ -62,9 +62,9 @@ Good to know:
 1. In **Settings → My profile**, paste your resume and about-me text, then save.
 2. In **Write**, capture a job post first.
 3. In card 3 (**Generate letter**), choose tone, length, model and optional emphasis, then click **Generate cover letter**.
-4. In card 4 (**Result**), edit as needed, then copy.
-5. Use refinement buttons (**Shorter**, **More formal**, **Warmer**) or the custom instruction box.
-6. Use **Short message version** to create a brief LinkedIn/email intro.
+4. Set **Max characters** if you want a hard ceiling.
+5. In card 5 (**Result**), edit as needed, then copy.
+6. If needed, click **Adjust to max characters** to rewrite toward your limit.
 
 Notes:
 - Contact details are removed from resume text before it is sent to Claude, then added back to the letter locally in the signature block.
@@ -79,7 +79,8 @@ Notes:
 
 Notes:
 - LinkedIn URLs are rejected for research. Use the company's own website.
-- Research stays in your current draft and is reused by the letter prompt.
+- Research uses AI to summarize fetched company pages, then stores the summary in your current draft for the letter prompt.
+- If AI returns no text, DUX now places a fallback summary you can edit manually.
 
 ## Developing
 

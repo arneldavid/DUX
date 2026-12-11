@@ -14,6 +14,11 @@
 
 ### Fixed
 - Research now requests per-site permission first, so missing host access no longer appears as a vague internet-connection failure.
+- Research now writes a fallback manual summary when AI returns empty text.
+
+### Changed
+- Result-card actions were simplified: Copy is separated, and quick style/refinement buttons were removed.
+- Added optional max-character control and **Adjust to max characters** rewrite action.
 
 ## 2026-12-11 - Milestone 3: Letters (core)
 

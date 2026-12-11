@@ -39,3 +39,5 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 
 1. **Research implementation uses controlled direct fetch + summarization.** The spec asks for Anthropic server-side web fetch tooling; this milestone implements same-domain page fetch in the background worker (`/`, `/about`, `/careers`, max 3) followed by Claude summarization. This preserves user control, keeps LinkedIn blocked, and avoids broad crawling while delivering the intended workflow.
 2. **Strict domain boundary.** Research URLs are constrained to the same registrable domain as the company website input. This prevents accidental cross-site fetches.
+3. **Manual-friendly fallback.** If AI summary output is empty, DUX now writes a fallback summary from fetched text so the user can edit manually instead of seeing a blank state.
+4. **Simplified result actions.** The result card now focuses on copy + optional character-limit adjustment, removing multiple style shortcut buttons to reduce UI clutter.

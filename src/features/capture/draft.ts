@@ -28,6 +28,7 @@ export const WriteDraftSchema = z.object({
       model: z.string().default('claude-haiku-5-5'),
       effort: z.enum(['low', 'medium', 'high']).default('low'),
       emphasis: z.string().default(''),
+      maxChars: z.number().int().min(0).max(10000).default(0),
     })
     .prefault({}),
   letterText: z.string().default(''),

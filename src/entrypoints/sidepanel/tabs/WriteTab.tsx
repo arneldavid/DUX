@@ -19,10 +19,9 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const [draft, setDraft] = useState<WriteDraft>(EMPTY);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<CaptureKind | null>(null);
-  const [letterBusy, setLetterBusy] = useState<'generate' | 'refine' | 'short' | null>(null);
+  const [letterBusy, setLetterBusy] = useState<'generate' | 'refine' | null>(null);
   const [researchBusy, setResearchBusy] = useState(false);
   const [error, setError] = useState<{ message: string; needsAccess: boolean; kind: CaptureKind } | null>(null);
-  const [refineInstruction, setRefineInstruction] = useState('');
   const [displayLetter, setDisplayLetter] = useState('');
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -154,23 +153,6 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           letterVersions: [...draft.letterVersions, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, action } }],
         });
       });
-    } catch (e) {
-      toast(toDuxError(e).message, 'error');
-    } finally {
-      setLetterBusy(null);
-    }
-  }
-
-  async function makeShortMessage() {
-    const base = displayLetter || draft.letterText;
-    if (!base.trim()) {
-      toast('Generate a letter first.', 'error');
-      return;
-    }
-    setLetterBusy('short');
-    try {
-      const res = await send('letter.shortMessage', { letterText: base, model: draft.letterOptions.model });
-      update({ ...draft, shortMessage: res.text });
     } catch (e) {
       toast(toDuxError(e).message, 'error');
     } finally {
@@ -400,6 +382,23 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           />
         </div>
         <div className="mt-3">
+          <label htmlFor="max-chars" className="mb-1 block text-xs font-medium text-muted">Max characters (optional)</label>
+          <input
+            id="max-chars"
+            type="number"
+            min={0}
+            max={10000}
+            value={draft.letterOptions.maxChars ?? 0}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              update({ ...draft, letterOptions: { ...draft.letterOptions, maxChars: Number.isFinite(n) ? Math.max(0, Math.min(10000, Math.trunc(n))) : 0 } });
+            }}
+            className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+            placeholder="0 = no strict limit"
+          />
+          <p className="mt-1 text-xs text-muted">If set, DUX keeps the letter close to this count and never above it.</p>
+        </div>
+        <div className="mt-3">
           <Button onClick={generateLetter} disabled={letterBusy !== null} icon={<Sparkles size={18} />}>
             {letterBusy === 'generate' ? 'Generating…' : draft.letterText ? 'Regenerate cover letter' : 'Generate cover letter'}
           </Button>
@@ -418,41 +417,22 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           placeholder="Your letter will appear here."
         />
         <p className="mt-1 text-xs text-muted">
+          {displayLetter.length.toLocaleString()} chars ·
           {(displayLetter.trim() ? displayLetter.trim().split(/\s+/).length : 0).toLocaleString()} words
           {draft.letterUsage && ` · Input ${draft.letterUsage.inputTokens.toLocaleString()} · Output ${draft.letterUsage.outputTokens.toLocaleString()} · ~${draft.letterUsage.estimatedCostUsd.toFixed(4)} USD`}
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3">
           <Button onClick={() => void copyText(displayLetter)} disabled={!displayLetter.trim()} icon={<Copy size={18} />}>Copy</Button>
-          <Button variant="secondary" onClick={() => void refine('Make this shorter while keeping the strongest evidence.') } disabled={letterBusy !== null || !displayLetter.trim()}>Shorter</Button>
-          <Button variant="secondary" onClick={() => void refine('Make this more formal.') } disabled={letterBusy !== null || !displayLetter.trim()}>More formal</Button>
-          <Button variant="secondary" onClick={() => void refine('Make this warmer and friendlier.') } disabled={letterBusy !== null || !displayLetter.trim()}>Warmer</Button>
-          <Button variant="ghost" onClick={makeShortMessage} disabled={letterBusy !== null || !displayLetter.trim()}>
-            {letterBusy === 'short' ? 'Working…' : 'Short message version'}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => void refine(`Rewrite this letter to be close to ${draft.letterOptions.maxChars || 1200} characters, keep key evidence, and do not exceed ${draft.letterOptions.maxChars || 1200} characters.`)}
+            disabled={letterBusy !== null || !displayLetter.trim() || !(draft.letterOptions.maxChars && draft.letterOptions.maxChars > 0)}
+          >
+            {letterBusy === 'refine' ? 'Adjusting…' : 'Adjust to max characters'}
           </Button>
         </div>
-        <div className="mt-3">
-          <label htmlFor="refine" className="mb-1 block text-xs font-medium text-muted">Tell Claude what to change</label>
-          <div className="flex gap-2">
-            <input
-              id="refine"
-              value={refineInstruction}
-              onChange={(e) => setRefineInstruction(e.target.value)}
-              className="h-10 flex-1 rounded-xl bg-field px-3 text-sm"
-              placeholder="Example: Make paragraph 2 stronger with measurable impact."
-            />
-            <Button variant="secondary" onClick={() => { void refine(refineInstruction || 'Improve clarity and flow.'); setRefineInstruction(''); }} disabled={letterBusy !== null || !displayLetter.trim()}>
-              Apply
-            </Button>
-          </div>
-        </div>
-        {draft.shortMessage && (
-          <div className="mt-3 rounded-xl bg-neutral p-3">
-            <p className="mb-1 text-xs font-medium text-muted">Short message</p>
-            <p className="text-sm">{draft.shortMessage}</p>
-            <p className="mt-1 text-xs text-muted">{draft.shortMessage.length}/300</p>
-            <Button className="mt-2" variant="ghost" onClick={() => void copyText(draft.shortMessage)} icon={<Copy size={16} />}>Copy message</Button>
-          </div>
-        )}
       </Card>
     </div>
   );

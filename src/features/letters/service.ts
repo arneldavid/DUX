@@ -7,6 +7,15 @@ import { estimateCost, type LetterOptions, type LetterResult } from './types';
 
 const textOf = (content: { type: string; text?: string }[]) => content.filter((c) => c.type === 'text' && c.text).map((c) => c.text).join('\n').trim();
 
+function fitMaxChars(text: string, maxChars?: number): string {
+  if (!maxChars || maxChars <= 0 || text.length <= maxChars) return text;
+  const cut = text.slice(0, maxChars);
+  const sentenceEnd = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '), cut.lastIndexOf('\n'));
+  const floor = Math.floor(maxChars * 0.85);
+  const fitted = sentenceEnd >= floor ? cut.slice(0, sentenceEnd + 1) : cut;
+  return fitted.trimEnd();
+}
+
 export async function generateLetter(
   claude: ClaudeService,
   apiKey: string,
@@ -21,7 +30,7 @@ export async function generateLetter(
     messages: [{ role: 'user', content: buildLetterUserPrompt(draft, options) }],
   });
   const base = textOf(res.content);
-  const text = withLocalSignature(base, profile);
+  const text = fitMaxChars(withLocalSignature(base, profile), options.maxChars);
   return {
     text,
     model: options.model,
@@ -48,7 +57,7 @@ export async function refineLetter(
     system: buildSystemPrompt(profile, options),
     messages: [{ role: 'user', content: buildRefinePrompt(currentLetter, instruction) }],
   });
-  const text = withLocalSignature(textOf(res.content), profile);
+  const text = fitMaxChars(withLocalSignature(textOf(res.content), profile), options.maxChars);
   return {
     text,
     model: options.model,

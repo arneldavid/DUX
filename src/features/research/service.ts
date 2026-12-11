@@ -102,8 +102,11 @@ export async function researchCompany(
   });
 
   const summary = response.content.filter((c) => c.type === 'text' && c.text).map((c) => c.text).join('\n').trim();
+  const fallback = pages
+    .map((p) => `- ${new URL(p.url).pathname === '/' ? p.url : p.url}: ${p.text.slice(0, 220)}…`)
+    .join('\n');
   return {
-    summary,
+    summary: summary || `Research completed, but the AI returned an empty summary. You can edit this manually:\n${fallback}`,
     sources: pages.map((p) => p.url),
     usage: {
       inputTokens: response.usage.input_tokens,
