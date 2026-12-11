@@ -113,11 +113,11 @@ Notes:
 
 ## Airtable sync (milestone 7)
 
-1. In **Settings → Connections**, paste your Airtable token, set Base ID and table names, then click **Test and connect Airtable**.
-2. DUX validates required tables/fields before enabling sync.
-3. Use **Save to Airtable** from Tracker or Settings to sync unsaved local changes in batches.
-4. Use **Reload from Airtable** to replace local data with Airtable data.
-5. Settings and Tracker show unsaved count and monthly Airtable API calls.
+1. In **Settings → Airtable connection**, save Airtable token, set Base ID and table names, then use **Test connection** (advanced).
+2. DUX validates required tables/fields before sync.
+3. Use **Airtable Sync** to push unsaved local changes in batches.
+4. Use **Save changes** (bottom of Settings) to persist profile/settings and sync when Airtable is enabled.
+5. Airtable card shows unsaved count and monthly API calls.
 
 ## Developing
 

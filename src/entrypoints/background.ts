@@ -343,10 +343,6 @@ export default defineBackground(() => {
     },
     'snippets.popupToggle': async ({ enabled }) => {
       const cfg = await settings.get();
-      if (enabled) {
-        const granted = await chrome.permissions.request({ origins: ['https://*/*', 'http://*/*'] });
-        if (!granted) throw new DuxError('no_access', 'Allow site access first to enable popup mode.');
-      }
       const saved = await settings.update({
         autofill: {
           ...cfg.autofill,

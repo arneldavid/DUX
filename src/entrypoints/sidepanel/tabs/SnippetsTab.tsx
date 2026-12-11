@@ -140,6 +140,13 @@ export function SnippetsTab() {
   const togglePopup = async () => {
     const nextEnabled = !(settings?.autofill.enabled ?? false);
     try {
+      if (nextEnabled) {
+        const granted = await chrome.permissions.request({ origins: ['https://*/*', 'http://*/*'] });
+        if (!granted) {
+          toast('Allow site access first to enable popup mode.', 'error');
+          return;
+        }
+      }
       await send('snippets.popupToggle', { enabled: nextEnabled });
       const next = await send('settings.get');
       setSettings(next);

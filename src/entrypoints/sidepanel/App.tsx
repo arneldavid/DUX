@@ -41,19 +41,36 @@ export function App() {
   return (
     <ToastProvider>
       <div className={`mx-auto flex h-full flex-col ${popupMode ? 'h-[580px] w-[400px]' : 'max-w-xl'}`}>
-        <header className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
-          <div className="min-w-0">
-            <h1 className="bg-gradient-to-r from-primary to-secondary bg-clip-text text-2xl font-bold text-transparent">DUX</h1>
-            {page?.domain && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Tag tone="grey">{page.domain}</Tag>
-                <Tag tone={page.pageType === 'unsupported' || page.pageType === 'linkedin-other' ? 'accent' : 'primary'}>{PAGE_TYPE_LABEL[page.pageType]}</Tag>
-              </div>
-            )}
+        <header className="px-4 pb-2 pt-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="bg-gradient-to-r from-primary to-secondary bg-clip-text text-2xl font-bold text-transparent">DUX</h1>
+              {page?.domain && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Tag tone="grey">{page.domain}</Tag>
+                  <Tag tone={page.pageType === 'unsupported' || page.pageType === 'linkedin-other' ? 'accent' : 'primary'}>{PAGE_TYPE_LABEL[page.pageType]}</Tag>
+                </div>
+              )}
+            </div>
+            <IconButton label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
+              {dark ? <Sun size={20} strokeWidth={1.75} /> : <Moon size={20} strokeWidth={1.75} />}
+            </IconButton>
           </div>
-          <IconButton label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
-            {dark ? <Sun size={20} strokeWidth={1.75} /> : <Moon size={20} strokeWidth={1.75} />}
-          </IconButton>
+          <nav aria-label="Main" className="mt-2 grid grid-cols-4 gap-1 rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-1.5 backdrop-blur-md">
+            {TABS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                aria-current={tab === id ? 'page' : undefined}
+                className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                  tab === id ? 'bg-primary/15 text-primary' : 'text-muted'
+                }`}
+              >
+                <Icon size={16} strokeWidth={1.75} aria-hidden />
+                {label}
+              </button>
+            ))}
+          </nav>
         </header>
 
         <main className="flex-1 overflow-y-auto px-4 pb-4">
@@ -62,22 +79,6 @@ export function App() {
           {tab === 'snippets' && <SnippetsTab />}
           {tab === 'settings' && <SettingsTab settings={settings} onSettings={setSettings} />}
         </main>
-
-        <nav aria-label="Main" className="grid grid-cols-4 gap-1 border-t border-[var(--card-border)] bg-[var(--card)] p-2 backdrop-blur-md">
-          {TABS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              aria-current={tab === id ? 'page' : undefined}
-              className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-xs font-medium transition ${
-                tab === id ? 'bg-primary/15 text-primary' : 'text-muted'
-              }`}
-            >
-              <Icon size={20} strokeWidth={1.75} aria-hidden />
-              {label}
-            </button>
-          ))}
-        </nav>
       </div>
     </ToastProvider>
   );

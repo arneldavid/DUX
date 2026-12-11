@@ -48,6 +48,9 @@
 - Snippets tab now opens the New Snippet form only when **Add snippet** is clicked.
 - Snippets now support icon selection and icon display in list/popup.
 - Snippet popup now shows value preview plus separate **Copy** and **Insert** actions per snippet, and includes a quick **Disable popup** control.
+- Airtable card now has a compact mode with **Airtable Sync** always visible and setup inputs behind expand/collapse.
+- Settings now use a single **Save changes** action for profile + non-secret settings, and sync to Airtable when enabled.
+- Side-panel navigation moved into the header area to avoid bottom-bar clipping/overlap.
 
 ## 2026-12-11 - Milestone 5: Tracker
 

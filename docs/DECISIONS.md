@@ -65,3 +65,4 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 3. **Explicit reload flow with discard guard.** Reload replaces local Applications/Snippets/Config from Airtable, but refuses by default when local unsaved changes exist unless the user confirms discard.
 4. **Settings actions are grouped by frequency.** Rare actions (key test/remove, Airtable connection test) were moved into collapsible sections, while common actions stay visible.
 5. **Snippet popup actions are task-focused.** The popup now prioritizes per-snippet Copy/Insert and quick Disable popup, with site allow/block controls removed per user preference.
+6. **Top-header navigation in side panel.** The bottom nav was moved to the header to prevent clipping/overlap in narrow side-panel heights while keeping the same four-tab structure.
