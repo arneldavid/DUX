@@ -1,11 +1,11 @@
 ﻿import { z } from 'zod';
 import { WORK_TYPES } from '../../storage/schema';
 
-export const PAGE_TYPES = ['linkedin-job', 'linkedin-profile', 'linkedin-other', 'generic', 'unsupported'] as const;
+export const PAGE_TYPES = ['linkedin-job', 'linkedin-profile', 'linkedin-company', 'linkedin-other', 'generic', 'unsupported'] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 
 /** What the user asked to capture. */
-export type CaptureKind = 'job' | 'recruiter';
+export type CaptureKind = 'job' | 'recruiter' | 'company';
 
 /** Where a captured value came from, shown in the preview so broken selectors are easy to spot (spec section 7). */
 export const FIELD_SOURCES = ['selector', 'layout', 'structured', 'fallback', 'ai', 'none'] as const;
@@ -34,4 +34,6 @@ export type CaptureResult = z.infer<typeof CaptureResultSchema>;
 export type ScriptOutput = { ok: true; result: unknown } | { ok: false; error: string };
 
 export { WORK_TYPES };
+
+
 

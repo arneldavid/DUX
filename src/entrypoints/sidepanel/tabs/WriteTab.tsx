@@ -1,9 +1,9 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import { Crosshair, RefreshCw, RotateCcw, UserRound } from 'lucide-react';
+import { Building2, Crosshair, RefreshCw, RotateCcw, UserRound } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
 import { requestSiteAccess } from '../siteAccess';
-import { captureHint } from '../../../features/capture/pageInfo';
+import { captureHint, contactKind } from '../../../features/capture/pageInfo';
 import { WriteDraftSchema, type WriteDraft } from '../../../features/capture/draft';
 import type { CaptureKind } from '../../../features/capture/types';
 import { Button, Card, useToast } from '../../../ui/components';
@@ -50,6 +50,18 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             companyWebsite: f.companyWebsite?.value || page?.companyWebsite || '',
           },
         });
+      } else if (kind === 'company') {
+        const f = res.fields;
+        // Fill the job card's company details only where they are still empty, so edits are never overwritten.
+        update({
+          ...draft,
+          companyPage: res,
+          jobForm: {
+            ...draft.jobForm,
+            company: draft.jobForm.company || f.name?.value || '',
+            companyWebsite: draft.jobForm.companyWebsite || f.website?.value || '',
+          },
+        });
       } else {
         const f = res.fields;
         update({
@@ -74,8 +86,9 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   }
 
   const jobHint = page ? captureHint(page.pageType, 'job') : 'Checking this page…';
-  const recHint = page ? captureHint(page.pageType, 'recruiter') : 'Checking this page…';
-  const { job, recruiter, jobForm, recruiterForm } = draft;
+  const contact = page ? contactKind(page.pageType) : 'recruiter';
+  const recHint = page ? captureHint(page.pageType, contact) : 'Checking this page…';
+  const { job, recruiter, companyPage, jobForm, recruiterForm } = draft;
   if (!loaded) return <div className="mt-4 h-24 animate-pulse rounded-2xl bg-neutral" aria-label="Loading" />;
 
   return (
@@ -85,7 +98,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           <Button onClick={() => capture('job')} disabled={!!jobHint || busy !== null} icon={job ? <RefreshCw size={18} /> : <Crosshair size={18} />}>
             {busy === 'job' ? 'Capturing…' : job ? 'Recapture' : 'Capture job'}
           </Button>
-          {(job || recruiter) && (
+          {(job || recruiter || companyPage) && (
             <Button variant="ghost" icon={<RotateCcw size={18} />} onClick={() => { update(EMPTY); setError(null); toast('Started a new application.'); }}>
               New application
             </Button>
@@ -126,15 +139,36 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
         )}
       </Card>
 
-      <Card title="2. Recruiter (optional)">
+      <Card title="2. Recruiter or company page (optional)">
         <p className="mb-3 text-xs text-muted">
-          Open the recruiter's LinkedIn profile yourself, then press Capture recruiter. DUX never opens LinkedIn pages for you.
+          Most jobs are posted by a company. Open the company's LinkedIn page, or a recruiter's profile, yourself, then press the button. DUX never opens LinkedIn pages for you.
         </p>
-        <Button variant="secondary" onClick={() => capture('recruiter')} disabled={!!recHint || busy !== null} icon={<UserRound size={18} />}>
-          {busy === 'recruiter' ? 'Capturing…' : recruiter ? 'Recapture recruiter' : 'Capture recruiter'}
+        <Button
+          variant="secondary"
+          onClick={() => capture(contact)}
+          disabled={!!recHint || busy !== null}
+          icon={contact === 'company' ? <Building2 size={18} /> : <UserRound size={18} />}
+        >
+          {busy === contact ? 'Capturing…' : contact === 'company' ? 'Capture company page' : 'Capture recruiter'}
         </Button>
         {recHint && <p className="mt-2 text-xs text-muted">{recHint}</p>}
+
+        {companyPage && (
+          <div className="mt-4 flex flex-col gap-2 rounded-xl bg-neutral p-3">
+            <p className="text-sm font-semibold">{companyPage.fields.name?.value || 'Company page captured'}</p>
+            {companyPage.fields.tagline?.value && <p className="text-xs">{companyPage.fields.tagline.value}</p>}
+            {companyPage.fields.details?.value && <p className="text-xs text-muted">{companyPage.fields.details.value}</p>}
+            <p className="text-xs text-muted">
+              {companyPage.fields.website?.value
+                ? `Website ${companyPage.fields.website.value} was added to the job card if it was empty.`
+                : 'No website was found on this page. Add it in the job card above if you want it.'}
+            </p>
+            <TextPreview capture={companyPage} />
+          </div>
+        )}
+
         <div className="mt-4 flex flex-col gap-3">
+          <p className="text-xs font-medium text-muted">Recruiter</p>
           <FieldRow label="Name" value={recruiterForm.name} source={recruiter?.fields.name?.source} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, name: v } })} />
           <FieldRow label="Title" value={recruiterForm.title} source={recruiter?.fields.headline?.source} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, title: v } })} />
           <FieldRow label="Profile URL" value={recruiterForm.profileUrl} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, profileUrl: v } })} />
@@ -143,10 +177,10 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           )}
         </div>
       </Card>
-
       <p className="px-1 pb-2 text-center text-xs text-muted">Company research and letters arrive in the next milestones.</p>
     </div>
   );
 }
+
 
 

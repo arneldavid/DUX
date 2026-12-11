@@ -8,6 +8,7 @@ import type { PageType } from './types';
 const ORDER: { id: string; pageType: PageType }[] = [
   { id: 'linkedin-job', pageType: 'linkedin-job' },
   { id: 'linkedin-profile', pageType: 'linkedin-profile' },
+  { id: 'linkedin-company', pageType: 'linkedin-company' },
   { id: 'linkedin-other', pageType: 'linkedin-other' },
   { id: 'generic', pageType: 'generic' },
 ];
@@ -33,3 +34,4 @@ export function guessCompanyWebsite(url: string): string {
     return '';
   }
 }
+

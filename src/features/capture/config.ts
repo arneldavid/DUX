@@ -90,6 +90,14 @@ export const DEFAULT_CAPTURE_CONFIG: CaptureConfig = {
         mainText: ['main'],
       },
     },
+    'linkedin-company': {
+      enabled: true,
+      urlRules: [`company/`],
+      selectors: {
+        name: ['main h1', 'h1'],
+        mainText: ['main'],
+      },
+    },
     // Matches every other LinkedIn page so generic capture can never run there (spec section 3, rule 1).
     'linkedin-other': { enabled: true, urlRules: [LI], selectors: {} },
     generic: {
@@ -122,5 +130,6 @@ export function anyMatch(rules: string[], text: string): boolean {
 export const JOB_BOARD_HOSTS = ['glassdoor.', 'ziprecruiter.', 'monster.', 'seek.', 'jobstreet.', 'indeed.', 'linkedin.'];
 /** Applicant tracking systems that host careers pages for other companies. */
 export const ATS_HOSTS = ['greenhouse.io', 'lever.co', 'myworkdayjobs.com', 'ashbyhq.com', 'workable.com', 'smartrecruiters.com', 'bamboohr.com'];
+
 
 

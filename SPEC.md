@@ -1,4 +1,4 @@
-# DUX — Chrome Extension Build Spec
+﻿# DUX — Chrome Extension Build Spec
 
 *Product and technical specification for an AI coding assistant (Claude Code) · Version 1.0 · December 2026 · Name: DUX*
 
@@ -162,6 +162,7 @@ The background worker matches the active tab’s URL against each adapter’s pa
 | --- | --- | --- |
 | LinkedIn job post | linkedin.com/jobs/view/…, or a linkedin.com/jobs/ page with currentJobId in the URL | Capture job |
 | LinkedIn profile | linkedin.com/in/… | Capture recruiter |
+| LinkedIn company page | linkedin.com/company/… | Capture company page |
 | Other LinkedIn page | any other linkedin.com page | none, hint shown |
 | Any other site | everything else | Capture this page (generic) |
 
@@ -338,7 +339,7 @@ Primary buttons use a left-to-right gradient from primary to secondary. Provide 
 **Write tab (the main flow), as a vertical stepper of cards:**
 
 1. **Job post card:** Capture this page button. After capture, shows role, company, location and source as editable fields, with a collapsible preview of the description and a Recapture button.
-2. **Recruiter card (optional):** text explaining the user should open the recruiter’s profile themselves, then press Capture recruiter. Shows name, title and profile URL, editable. Also a manual entry option.
+2. **Recruiter or company page card (optional):** text explaining the user should open the recruiter’s profile or the company’s LinkedIn page themselves, then press the button (Capture recruiter or Capture company page, chosen from the page type). A recruiter capture shows name, title and profile URL, editable. A company-page capture shows name, tagline, size and website and fills the job card's company and website when empty. Also a manual entry option.
 3. **Company card (optional):** company website field (pre-filled when detected), Research company button, and the saved summary once done, with a Refresh button.
 4. **Generate card:** tone chips (Professional, Warm, Confident, Concise), length slider (Short, Standard, Detailed), model selector, an optional What to emphasise text box, and the primary Generate cover letter button showing an estimated cost.
 5. **Result card:** the streaming letter in an editable text area with word count; Copy (primary), Regenerate, refinement chips, Short message version, version history dropdown, and Save to tracker. If the job is already in the tracker, the button reads Update application.
@@ -450,3 +451,5 @@ Documentation is part of every milestone, not a final step. Claude Code keeps th
 ### README for sharing
 
 README.md is written for a friend who has never seen the project. It covers: what DUX does, with a screenshot of DUX itself; requirements (Chrome or Brave, Node.js, their own Claude API key with a spend limit, a free Airtable account); install steps (clone, install dependencies, build, Load unpacked); Airtable setup with the exact tables, fields and token scopes from section 10; first-run setup inside DUX; everyday use (capture a job, generate a letter, save to the tracker, snippets, Answer with DUX); updating to a newer version (git pull, rebuild, press Reload on the extension card); the LinkedIn caution from section 3; a privacy note (each person’s data stays in their own browser and Airtable base); troubleshooting (fixing selectors in Settings, the API call counter); and the license.
+
+

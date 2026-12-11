@@ -4,10 +4,14 @@
 export const PAGE_TYPE_LABEL: Record<PageType, string> = {
   'linkedin-job': 'LinkedIn job post',
   'linkedin-profile': 'LinkedIn profile',
+  'linkedin-company': 'LinkedIn company page',
   'linkedin-other': 'Other LinkedIn page',
   generic: 'Web page',
   unsupported: 'Not capturable',
 };
+
+/** The second capture button serves two page types, so it follows the current page. */
+export const contactKind = (pageType: PageType): 'recruiter' | 'company' => (pageType === 'linkedin-company' ? 'company' : 'recruiter');
 
 export function allowedKinds(pageType: PageType): CaptureKind[] {
   switch (pageType) {
@@ -16,6 +20,8 @@ export function allowedKinds(pageType: PageType): CaptureKind[] {
       return ['job'];
     case 'linkedin-profile':
       return ['recruiter'];
+    case 'linkedin-company':
+      return ['company'];
     default:
       return [];
   }
@@ -27,5 +33,8 @@ export function captureHint(pageType: PageType, kind: CaptureKind): string | nul
   if (pageType === 'unsupported') return "This kind of page can't be captured (browser pages, the Web Store, PDFs).";
   return kind === 'job'
     ? 'Open a LinkedIn job post (or any other job page) to capture it.'
-    : "Open the recruiter's LinkedIn profile to capture it.";
+    : "Open a recruiter's LinkedIn profile or a company's LinkedIn page to capture it.";
 }
+
+
+

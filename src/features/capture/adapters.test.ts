@@ -58,6 +58,24 @@ describe('LinkedIn job adapter, newer layout with generated class names', () => 
   });
 });
 
+describe('LinkedIn company page adapter', () => {
+  const r = runCapture(load('linkedin-company.html'), 'https://www.linkedin.com/company/northwind-systems/home/', 'company', C);
+  it('reads name, tagline, details and the real website behind LinkedIn\'s redirect link', () => {
+    expect(r.fields.name?.value).toBe('Northwind Systems');
+    expect(r.fields.tagline?.value).toMatch(/^Practical automation/);
+    expect(r.fields.details?.value).toContain('201-500 employees');
+    expect(r.fields.website?.value).toBe('https://northwind.example');
+    expect(r.fields.companyUrl?.value).toBe('https://www.linkedin.com/company/northwind-systems/');
+  });
+  it('captures the overview text', () => {
+    expect(r.mainText).toContain('workflow automation');
+  });
+  it('is only available on company pages', () => {
+    expect(() => runCapture(load('linkedin-company.html'), 'https://www.linkedin.com/company/northwind-systems/', 'recruiter', C)).toThrow();
+    expect(() => runCapture(load('linkedin-company.html'), 'https://www.linkedin.com/company/northwind-systems/', 'job', C)).toThrow();
+  });
+});
+
 describe('LinkedIn profile adapter', () => {
   const r = runCapture(load('linkedin-profile.html'), 'https://www.linkedin.com/in/jamie-reyes/', 'recruiter', C);
   it('reads name, headline and current company', () => {
@@ -112,6 +130,7 @@ describe('safety rule: LinkedIn (spec section 3)', () => {
     expect(() => runCapture(load('linkedin-profile.html'), 'https://www.linkedin.com/in/x/', 'job', C)).toThrow();
   });
 });
+
 
 
 

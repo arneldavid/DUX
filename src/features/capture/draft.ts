@@ -15,8 +15,11 @@ export const WriteDraftSchema = z.object({
     })
     .prefault({}),
   recruiter: CaptureResultSchema.nullable().default(null),
+  /** A captured LinkedIn company page. */
+  companyPage: CaptureResultSchema.nullable().default(null),
   recruiterForm: z
     .object({ name: z.string().default(''), title: z.string().default(''), profileUrl: z.string().default('') })
     .prefault({}),
 });
 export type WriteDraft = z.infer<typeof WriteDraftSchema>;
+
