@@ -1,7 +1,7 @@
 ﻿import { ClaudeService } from '../services/claude';
 import { listen, type Handlers } from '../messaging/router';
 import { chromeKv } from '../storage/kv';
-import { localApplications, localProfile, localSecrets, localSettings } from '../storage/repositories/local';
+import { localApplications, localProfile, localSecrets, localSettings, localSnippets } from '../storage/repositories/local';
 import { STORAGE_KEYS } from '../shared/constants';
 import { readVersioned, writeVersioned } from '../storage/versioned';
 import { WriteDraftSchema } from '../features/capture/draft';
@@ -10,6 +10,7 @@ import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../feature
 import { generateLetter, refineLetter, shortMessage } from '../features/letters/service';
 import { normalizeCompanyOrigin, researchCompany, sameCompanySite, summarizeCompanyText } from '../features/research/service';
 import { applyStatus, dashboard, dueFollowUps, fromCsv, makeApplicationFromDraft, toCsv } from '../features/tracker/service';
+import { canAutofillUrl, materializeStarterSnippets, reorderSnippets, sortSnippets, upsertSitePolicy } from '../features/snippets/service';
 import type { Application } from '../storage/schema';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
@@ -18,8 +19,65 @@ export default defineBackground(() => {
   const profile = localProfile(chromeKv);
   const secrets = localSecrets(chromeKv);
   const applications = localApplications(chromeKv);
+  const snippets = localSnippets(chromeKv);
   const claude = new ClaudeService();
   const hasSidePanel = typeof chrome.sidePanel?.open === 'function';
+  const SNIPPET_MENU_ROOT = 'dux-snippets-root';
+  const SNIPPET_MENU_PREFIX = 'dux-snippet:';
+
+  const insertInFocusedField = async (tabId: number, value: string, frameId?: number): Promise<boolean> => {
+    const [result] = await chrome.scripting.executeScript({
+      target: frameId === undefined ? { tabId } : { tabId, frameIds: [frameId] },
+      func: (text: string) => {
+        const active = document.activeElement as (HTMLInputElement | HTMLTextAreaElement | HTMLElement | null);
+        if (!active) return false;
+        if (active instanceof HTMLInputElement) {
+          const disallowed = ['password', 'file', 'hidden'];
+          if (disallowed.includes(active.type)) return false;
+          const start = active.selectionStart ?? active.value.length;
+          const end = active.selectionEnd ?? active.value.length;
+          active.setRangeText(text, start, end, 'end');
+          active.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+          active.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }
+        if (active instanceof HTMLTextAreaElement) {
+          const start = active.selectionStart ?? active.value.length;
+          const end = active.selectionEnd ?? active.value.length;
+          active.setRangeText(text, start, end, 'end');
+          active.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+          active.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }
+        if (active.isContentEditable) {
+          const ok = document.execCommand('insertText', false, text);
+          if (!ok) {
+            active.textContent = `${active.textContent ?? ''}${text}`;
+          }
+          active.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+          active.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }
+        return false;
+      },
+      args: [value],
+    });
+    return !!result?.result;
+  };
+
+  const refreshSnippetContextMenus = async () => {
+    await chrome.contextMenus.removeAll();
+    const all = sortSnippets(await snippets.list()).slice(0, 12);
+    chrome.contextMenus.create({ id: SNIPPET_MENU_ROOT, title: 'Insert with DUX', contexts: ['editable'] });
+    for (const snippet of all) {
+      chrome.contextMenus.create({
+        id: `${SNIPPET_MENU_PREFIX}${snippet.id}`,
+        parentId: SNIPPET_MENU_ROOT,
+        title: snippet.label,
+        contexts: ['editable'],
+      });
+    }
+  };
 
   const updateBadge = async () => {
     const count = dueFollowUps(await applications.list());
@@ -157,10 +215,79 @@ export default defineBackground(() => {
       await updateBadge();
       return { removed };
     },
+    'snippets.list': async () => sortSnippets(await snippets.list()),
+    'snippets.save': async (snippet) => {
+      const saved = await snippets.save(snippet);
+      await refreshSnippetContextMenus();
+      return saved;
+    },
+    'snippets.remove': async ({ id }) => {
+      await snippets.remove(id);
+      await refreshSnippetContextMenus();
+    },
+    'snippets.reorder': async ({ ids }) => {
+      const list = await snippets.list();
+      const reordered = reorderSnippets(sortSnippets(list), ids);
+      for (const snippet of reordered) {
+        await snippets.save(snippet);
+      }
+      await refreshSnippetContextMenus();
+    },
+    'snippets.seedStarter': async () => {
+      const list = await snippets.list();
+      if (list.length > 0) return { created: 0 };
+      const starter = materializeStarterSnippets();
+      for (const snippet of starter) {
+        await snippets.save(snippet);
+      }
+      await refreshSnippetContextMenus();
+      return { created: starter.length };
+    },
+    'snippets.markUsed': async ({ id }) => {
+      const snippet = await snippets.get(id);
+      if (!snippet) return;
+      await snippets.save({ ...snippet, useCount: snippet.useCount + 1, lastUsedAt: new Date().toISOString() });
+      await refreshSnippetContextMenus();
+    },
+    'snippets.insertActive': async ({ id }) => {
+      const snippet = await snippets.get(id);
+      if (!snippet) return { inserted: false, message: 'Snippet not found.' };
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (!tab?.id || !tab.url) return { inserted: false, message: 'Open a normal website page first.' };
+      const allow = canAutofillUrl(tab.url, await settings.get());
+      if (!allow.ok) return { inserted: false, message: allow.reason ?? 'This page is not allowed for autofill.' };
+      const inserted = await insertInFocusedField(tab.id, snippet.value);
+      if (!inserted) return { inserted: false, message: 'Focus a text field first, then try again.' };
+      await snippets.save({ ...snippet, useCount: snippet.useCount + 1, lastUsedAt: new Date().toISOString() });
+      await refreshSnippetContextMenus();
+      return { inserted: true, message: 'Inserted.' };
+    },
+    'snippets.popupState': async ({ url }) => {
+      const allow = canAutofillUrl(url, await settings.get());
+      const list = sortSnippets(await snippets.list()).slice(0, 15).map((s) => ({
+        id: s.id,
+        label: s.label,
+        value: s.value,
+        category: s.category,
+        sensitive: s.sensitive,
+      }));
+      return {
+        allowed: allow.ok,
+        reason: allow.reason ?? '',
+        host: allow.host,
+        snippets: list,
+      };
+    },
+    'snippets.sitePolicy': async ({ host, mode }) => {
+      const next = upsertSitePolicy(await settings.get(), host, mode);
+      const saved = await settings.update({ autofill: next.autofill });
+      return saved.autofill;
+    },
     'panel.mode': () => ({ sidePanel: hasSidePanel }),
   };
   listen(handlers);
   void updateBadge();
+  void refreshSnippetContextMenus();
 
   // Open the same app as a side panel; if the browser has no side panel API, fall back to a popup.
   if (hasSidePanel) {
@@ -169,13 +296,41 @@ export default defineBackground(() => {
     void chrome.action.setPopup({ popup: 'sidepanel.html' });
   }
 
-  chrome.commands.onCommand.addListener(async (command, tab) => {
-    if (command !== 'open-panel') return;
+  const openPanel = async (tab?: chrome.tabs.Tab) => {
     if (hasSidePanel && tab?.windowId !== undefined) {
       await chrome.sidePanel.open({ windowId: tab.windowId });
     } else {
       await chrome.tabs.create({ url: chrome.runtime.getURL('/sidepanel.html') });
     }
+  };
+
+  chrome.commands.onCommand.addListener(async (command, tab) => {
+    if (command === 'open-panel') {
+      await openPanel(tab);
+      return;
+    }
+    if (command !== 'snippet-popup') return;
+    const current = tab?.id && tab.url ? tab : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+    if (!current?.id || !current.url) return;
+    const allow = canAutofillUrl(current.url, await settings.get());
+    if (!allow.ok) return;
+    await chrome.scripting.executeScript({ target: { tabId: current.id }, files: ['/autofillPopup.js'] });
+  });
+
+  chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+    if (!tab?.id) return;
+    const menuId = String(info.menuItemId);
+    if (!menuId.startsWith(SNIPPET_MENU_PREFIX)) return;
+    const snippetId = menuId.slice(SNIPPET_MENU_PREFIX.length);
+    const snippet = await snippets.get(snippetId);
+    if (!snippet) return;
+    const pageUrl = tab.url ?? info.pageUrl ?? '';
+    const allow = canAutofillUrl(pageUrl, await settings.get());
+    if (!allow.ok) return;
+    const inserted = await insertInFocusedField(tab.id, snippet.value, info.frameId);
+    if (!inserted) return;
+    await snippets.save({ ...snippet, useCount: snippet.useCount + 1, lastUsedAt: new Date().toISOString() });
+    await refreshSnippetContextMenus();
   });
 });
 

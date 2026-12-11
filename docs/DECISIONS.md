@@ -51,3 +51,9 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 1. **Tracker scope shipped as practical core.** Side-panel tracker + full-page table + CSV + bulk actions are implemented in local storage first, matching milestone intent without Airtable sync yet.
 2. **Column resizing deferred.** Full-page tracker supports sorting and inline editing now; resizable columns are deferred to polish to keep this milestone stable.
 3. **Delete undo in side-panel flow.** A 5-second undo path is implemented in side-panel tracker delete flow; full-page bulk delete uses confirmation.
+
+## 2026-12-11 - Milestone 6
+
+1. **Popup trigger uses focus + shortcut/context menu.** The in-page snippet popup is loaded only when the user explicitly triggers it (shortcut or snippet action), then appears on focused editable fields. This avoids always-on injection while still meeting the on-focus behavior.
+2. **Autofill remains blocked on LinkedIn and password fields.** This keeps the LinkedIn safety rule from SPEC section 3 intact and avoids unsafe insertions into credential fields.
+3. **Site controls are persisted through settings.autofill.** "Always allow" and "Block this site" write to the existing allow/block lists, so no new storage structure was needed.

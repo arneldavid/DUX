@@ -20,6 +20,10 @@ export default defineConfig({
         suggested_key: { default: 'Alt+Shift+D' },
         description: 'Open the DUX side panel',
       },
+      'snippet-popup': {
+        suggested_key: { default: 'Alt+Shift+S' },
+        description: 'Show DUX snippet popup on the current page',
+      },
     },
   },
 });

@@ -1,4 +1,4 @@
-﻿import type { Profile, Settings } from '../storage/schema';
+﻿import type { Profile, Settings, Snippet } from '../storage/schema';
 import type { WriteDraft } from '../features/capture/draft';
 import type { CaptureKind, CaptureResult, PageType } from '../features/capture/types';
 import type { LetterOptions, LetterResult } from '../features/letters/types';
@@ -37,6 +37,18 @@ export interface MessageMap {
   'tracker.importCsv': { req: { csv: string }; res: { imported: number } };
   'tracker.bulkStatus': { req: { ids: string[]; status: Application['status'] }; res: { updated: number } };
   'tracker.bulkDelete': { req: { ids: string[] }; res: { removed: number } };
+  'snippets.list': { req: void; res: Snippet[] };
+  'snippets.save': { req: Snippet; res: Snippet };
+  'snippets.remove': { req: { id: string }; res: void };
+  'snippets.reorder': { req: { ids: string[] }; res: void };
+  'snippets.seedStarter': { req: void; res: { created: number } };
+  'snippets.markUsed': { req: { id: string }; res: void };
+  'snippets.insertActive': { req: { id: string }; res: { inserted: boolean; message: string } };
+  'snippets.popupState': {
+    req: { url: string };
+    res: { allowed: boolean; reason: string; host: string; snippets: Array<{ id: string; label: string; value: string; category: Snippet['category']; sensitive: boolean }> };
+  };
+  'snippets.sitePolicy': { req: { host: string; mode: 'allow' | 'block' | 'reset' }; res: Settings['autofill'] };
   'panel.mode': { req: void; res: { sidePanel: boolean } };
 }
 export type MessageType = keyof MessageMap;

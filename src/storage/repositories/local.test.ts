@@ -1,7 +1,7 @@
 ﻿import { describe, expect, it } from 'vitest';
 import { memoryKv } from '../kv';
-import { localApplications, localProfile, localSecrets, localSettings } from './local';
-import { ApplicationSchema } from '../schema';
+import { localApplications, localProfile, localSecrets, localSettings, localSnippets } from './local';
+import { ApplicationSchema, SnippetSchema } from '../schema';
 
 describe('local repositories', () => {
   it('settings default to Haiku and block linkedin.com for autofill', async () => {
@@ -39,6 +39,16 @@ describe('local repositories', () => {
     expect((await repo.list()).map((a) => a.id)).toEqual(['a1']);
     await repo.remove('a1');
     expect(await repo.list()).toEqual([]);
+  });
+
+  it('saves, gets and removes snippets', async () => {
+    const repo = localSnippets(memoryKv());
+    const now = new Date().toISOString();
+    const snippet = SnippetSchema.parse({ id: 's1', createdAt: now, updatedAt: now, label: 'Email', value: 'a@b.com' });
+    await repo.save(snippet);
+    expect((await repo.get('s1'))?.label).toBe('Email');
+    await repo.remove('s1');
+    expect(await repo.get('s1')).toBeUndefined();
   });
 });
 

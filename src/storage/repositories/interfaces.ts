@@ -9,6 +9,7 @@ export interface ApplicationRepository {
 }
 export interface SnippetRepository {
   list(): Promise<Snippet[]>;
+  get(id: string): Promise<Snippet | undefined>;
   save(snippet: Snippet): Promise<Snippet>;
   remove(id: string): Promise<void>;
 }

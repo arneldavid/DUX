@@ -1,5 +1,23 @@
 ﻿# Changelog
 
+## 2026-12-11 - Milestone 6: Snippets
+
+### Added
+- Full Snippets tab: search, category grouping, add/edit/delete, pin/unpin, copy confirmation, and drag-to-reorder.
+- Starter snippet pack button (contact, links, address, common application answers).
+- Background snippet message set: list/save/remove/reorder/seed/mark-used/insert-active.
+- Editable-field context menu (**Insert with DUX**) populated from saved snippets.
+- Keyboard shortcut `Alt+Shift+S` to open in-page snippet popup on the current tab.
+- On-focus popup script with quick insertion and site controls (allow/block this site).
+
+### Security and behavior
+- Snippet insertion is blocked on LinkedIn and password fields.
+- Site-level allow/block controls update autofill settings and keep LinkedIn blocked by default.
+
+### Tests
+- Added snippet service tests (sorting, reorder, site policy, autofill blocking).
+- Added local snippet repository coverage in repository tests.
+
 ## 2026-12-11 - Milestone 5: Tracker
 
 ### Added

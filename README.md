@@ -3,11 +3,11 @@
 A personal Chrome and Brave extension that helps you apply for jobs faster and better:
 
 - **Capture** a job post with one click, with optional recruiter/company enrichment (available now).
-- **Write** honest, tailored cover letters with Claude (coming in milestone 3).
+- **Write** honest, tailored cover letters with Claude (available now).
 - **Track** every application in one place, locally and optionally in your own Airtable base (milestones 5 and 7).
-- **Snippets**: saved text you can copy or insert into any web form (milestone 6).
+- **Snippets**: saved text you can copy or insert into web forms (available now).
 
-> **Status: milestone 5 of 8 (tracker).** Capture, letters, research, and tracker are now available. Snippets, downloads and Answer-with-DUX are still in later milestones. See [CHANGELOG.md](CHANGELOG.md).
+> **Status: milestone 6 of 8 (snippets).** Capture, letters, research, tracker and snippets are now available. Airtable sync and final polish are still in later milestones. See [CHANGELOG.md](CHANGELOG.md).
 
 The full product spec is in [SPEC.md](SPEC.md). Design choices that differ from the spec are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -100,6 +100,14 @@ Notes:
 
 ### Write-tab integration
 - Card 5 now has **Save to tracker** to create/update application records from your captured job + generated letter.
+
+## Snippets (milestone 6)
+
+- Snippets tab now supports search, categories, add/edit/delete, pinning, copy with confirmation, and drag-to-reorder.
+- You can insert a snippet directly into the currently focused field on an allowed site.
+- Right-click on any editable field and choose **Insert with DUX** from the context menu.
+- Shortcut **Alt+Shift+S** opens the snippet popup on the current page.
+- The in-page popup is blocked on `linkedin.com` and on password fields.
 
 ## Developing
 
