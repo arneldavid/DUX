@@ -73,13 +73,14 @@ Notes:
 ## Company research (milestone 4)
 
 1. Capture a job first so company name/website are filled.
-2. In card 3 (**Company research**), click **Research company**.
-3. DUX reads up to three pages from the same company domain (home/about/careers), then writes a short summary.
-4. Edit the summary if needed, then generate your letter.
+2. The extension first reuses company details already visible on the job post when possible.
+3. If you need more context, click **Go to site** and open a rich company page (for example About).
+4. With that page active, click **Research company** to summarize the current page text.
+5. Edit the summary if needed, then generate your letter.
 
 Notes:
 - LinkedIn URLs are rejected for research. Use the company's own website.
-- Research uses AI to summarize fetched company pages, then stores the summary in your current draft for the letter prompt.
+- Research uses AI to summarize the currently open company-site page (not broad auto-crawling), then stores the summary in your current draft for the letter prompt.
 - If AI returns no text, DUX now places a fallback summary you can edit manually.
 
 ## Tracker (milestone 5)

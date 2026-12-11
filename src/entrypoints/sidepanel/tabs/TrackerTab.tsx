@@ -88,10 +88,12 @@ export function TrackerTab() {
   return (
     <div className="flex flex-col gap-3 pt-2">
       <Card title="Tracker">
-        <div className="mb-2 flex gap-2">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search company, role, notes or tags" className="h-10 flex-1 rounded-xl bg-field px-3 text-sm" />
-          <Button variant="ghost" onClick={() => void exportCsv()} icon={<FileDown size={16} />}>CSV</Button>
-          <Button variant="ghost" onClick={() => importRef.current?.click()} icon={<FileUp size={16} />}>Import</Button>
+        <div className="mb-2 flex flex-col gap-2">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search company, role, notes or tags" className="h-10 w-full rounded-xl bg-field px-3 text-sm" />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={() => void exportCsv()} icon={<FileDown size={16} />}>CSV</Button>
+            <Button variant="ghost" onClick={() => importRef.current?.click()} icon={<FileUp size={16} />}>Import</Button>
+          </div>
           <input ref={importRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCsv(f); }} />
         </div>
 

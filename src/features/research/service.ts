@@ -25,6 +25,57 @@ export function normalizeCompanyOrigin(raw: string): string {
   return u.origin;
 }
 
+export function sameCompanySite(urlA: string, urlB: string): boolean {
+  try {
+    const a = new URL(urlA).hostname.toLowerCase().split('.');
+    const b = new URL(urlB).hostname.toLowerCase().split('.');
+    return a.slice(-2).join('.') === b.slice(-2).join('.');
+  } catch {
+    return false;
+  }
+}
+
+export async function summarizeCompanyText(
+  claude: ClaudeService,
+  apiKey: string,
+  input: { company: string; roleTitle: string; model: string; pageUrl: string; pageText: string },
+): Promise<CompanyResearchResult> {
+  const text = input.pageText.trim();
+  if (text.length < 200) throw new DuxError('bad_request', 'This page has too little text to summarize. Open a richer About or Careers page and try again.');
+
+  const response = await claude.send(apiKey, {
+    model: input.model,
+    max_tokens: 650,
+    system: [
+      'You summarize company pages for job applications.',
+      'Use only facts from the page text.',
+      'Return a concise summary with these headings:',
+      '- What the company does',
+      '- Products/services',
+      '- Values/culture signals',
+      '- Recent signals or news',
+      '- Points relevant to this role',
+      'If unknown, write "Unknown" for that line.',
+      'Return plain text only.',
+    ].join('\n'),
+    messages: [{
+      role: 'user',
+      content: `<company>${input.company || 'Unknown company'}</company>\n<role>${input.roleTitle || 'Unknown role'}</role>\n<page url="${input.pageUrl}">\n${text.slice(0, 12_000)}\n</page>`,
+    }],
+  });
+
+  const summary = response.content.filter((c) => c.type === 'text' && c.text).map((c) => c.text).join('\n').trim();
+  return {
+    summary: summary || `Summary was empty. You can edit this manually from the current page:\n${text.slice(0, 500)}…`,
+    sources: [input.pageUrl],
+    usage: {
+      inputTokens: response.usage.input_tokens,
+      outputTokens: response.usage.output_tokens,
+      estimatedCostUsd: estimateCost(input.model, response.usage.input_tokens, response.usage.output_tokens),
+    },
+  };
+}
+
 function sameRegistrableHost(hostA: string, hostB: string): boolean {
   const a = hostA.toLowerCase().split('.');
   const b = hostB.toLowerCase().split('.');

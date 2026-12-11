@@ -8,7 +8,7 @@ import { WriteDraftSchema } from '../features/capture/draft';
 import { DuxError } from '../shared/errors';
 import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../features/capture/service';
 import { generateLetter, refineLetter, shortMessage } from '../features/letters/service';
-import { researchCompany } from '../features/research/service';
+import { normalizeCompanyOrigin, researchCompany, sameCompanySite, summarizeCompanyText } from '../features/research/service';
 import { applyStatus, dashboard, dueFollowUps, fromCsv, makeApplicationFromDraft, toCsv } from '../features/tracker/service';
 import type { Application } from '../storage/schema';
 
@@ -68,6 +68,24 @@ export default defineBackground(() => {
       const key = (await secrets.get()).claudeApiKey;
       if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
       return researchCompany(claude, key, { website, company, roleTitle, model, maxUses });
+    },
+    'research.activePage': async ({ website, company, roleTitle, model, maxChars }) => {
+      const key = (await secrets.get()).claudeApiKey;
+      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
+      const origin = normalizeCompanyOrigin(website);
+      if (!origin) throw new DuxError('bad_request', 'Add a valid company website first.');
+      const tab = await activeTabInfo();
+      if (!tab.url || !sameCompanySite(tab.url, origin)) {
+        throw new DuxError('bad_request', 'Open the company website page you want to summarize, then try again.');
+      }
+      const captured = await captureActiveTab('job', maxChars ?? 12000);
+      return summarizeCompanyText(claude, key, {
+        company,
+        roleTitle,
+        model,
+        pageUrl: captured.url,
+        pageText: captured.mainText,
+      });
     },
     'tracker.list': () => applications.list(),
     'tracker.save': async (app) => {

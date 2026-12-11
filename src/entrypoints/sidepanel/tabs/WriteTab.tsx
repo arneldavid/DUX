@@ -40,6 +40,26 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     saveTimer.current = setTimeout(() => void send('draft.save', next).catch(() => {}), 400);
   }
 
+  function sameCompanySite(urlA: string, urlB: string): boolean {
+    try {
+      const a = new URL(urlA).hostname.toLowerCase().split('.');
+      const b = new URL(urlB).hostname.toLowerCase().split('.');
+      return a.slice(-2).join('.') === b.slice(-2).join('.');
+    } catch {
+      return false;
+    }
+  }
+
+  function deriveCompanySummaryFromJobText(text: string): string {
+    const compact = text.replace(/\r/g, '');
+    const idx = compact.toLowerCase().indexOf('about the company');
+    if (idx >= 0) {
+      const section = compact.slice(idx + 'about the company'.length).trim();
+      return section.slice(0, 900).trim();
+    }
+    return '';
+  }
+
   async function capture(kind: CaptureKind) {
     setBusy(kind);
     setError(null);
@@ -47,6 +67,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
       const res = await send('capture.run', { kind });
       if (kind === 'job') {
         const f = res.fields;
+        const autoSummary = deriveCompanySummaryFromJobText(res.mainText);
         update({
           ...draft,
           job: res,
@@ -62,6 +83,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             title: f.recruiterTitle?.value || draft.recruiterForm.title,
             profileUrl: f.recruiterProfileUrl?.value || draft.recruiterForm.profileUrl,
           },
+          companySummary: draft.companySummary || autoSummary,
         });
       } else if (kind === 'company') {
         const f = res.fields;
@@ -180,19 +202,23 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
       toast('Add a company website first.', 'error');
       return;
     }
-    const granted = await requestSiteAccess(website);
+    if (!page?.url || !sameCompanySite(page.url, website)) {
+      toast('Open the company website page you want to summarize, then press Research company.', 'error');
+      return;
+    }
+    const granted = await requestSiteAccess(page.url);
     if (!granted) {
       toast('DUX needs access to that company site before it can research it.', 'error');
       return;
     }
     setResearchBusy(true);
     try {
-      const res = await send('research.company', {
+      const res = await send('research.activePage', {
         website,
         company: draft.jobForm.company,
         roleTitle: draft.jobForm.roleTitle,
         model: draft.letterOptions.model,
-        maxUses: 3,
+        maxChars: 12000,
       });
       update({ ...draft, companySummary: res.summary });
       toast('Company summary updated.');
@@ -207,6 +233,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const contact = page ? contactKind(page.pageType) : 'recruiter';
   const recHint = page ? captureHint(page.pageType, contact) : 'Checking this page…';
   const { job, recruiter, companyPage, jobForm, recruiterForm } = draft;
+  const onCompanySite = !!(page?.url && draft.jobForm.companyWebsite && sameCompanySite(page.url, draft.jobForm.companyWebsite));
   if (!loaded) return <div className="mt-4 h-24 animate-pulse rounded-2xl bg-neutral" aria-label="Loading" />;
 
   return (
@@ -308,13 +335,26 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
 
       <Card title="3. Company research (optional)">
         <p className="mb-2 text-xs text-muted">
-          This reads the company's own public website (homepage/about/careers) and saves a short summary for better company-specific letters.
+          Job capture already tries to fill this from the LinkedIn post. If you need more, open a company page (for example About) and summarize the page you're viewing.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={runResearch} disabled={researchBusy || !draft.jobForm.companyWebsite.trim()} icon={<Sparkles size={18} />}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              if (!draft.jobForm.companyWebsite.trim()) { toast('Add a company website first.', 'error'); return; }
+              void chrome.tabs.create({ url: /^https?:\/\//i.test(draft.jobForm.companyWebsite) ? draft.jobForm.companyWebsite : `https://${draft.jobForm.companyWebsite}` });
+            }}
+            disabled={!draft.jobForm.companyWebsite.trim()}
+          >
+            Go to site
+          </Button>
+          <Button onClick={runResearch} disabled={researchBusy || !draft.jobForm.companyWebsite.trim() || !onCompanySite} icon={<Sparkles size={18} />}>
             {researchBusy ? 'Researching…' : draft.companySummary ? 'Refresh company research' : 'Research company'}
           </Button>
         </div>
+        {!onCompanySite && draft.jobForm.companyWebsite.trim() && (
+          <p className="mt-2 text-xs text-muted">Research is enabled after the active tab is on this company site.</p>
+        )}
         <div className="mt-3">
           <label htmlFor="company-summary" className="mb-1 block text-xs font-medium text-muted">Company summary</label>
           <textarea

@@ -31,6 +31,11 @@
 ### Changed
 - Result-card actions were simplified: Copy is separated, and quick style/refinement buttons were removed.
 - Added optional max-character control and **Adjust to max characters** rewrite action.
+- Company research now summarizes the currently open company-site page instead of auto-crawling multiple pages.
+- Company summary is auto-seeded from captured job-post text when possible.
+
+### UI
+- Tracker controls were adjusted to prevent action-button clipping in narrow panel layouts.
 
 ## 2026-12-11 - Milestone 3: Letters (core)
 

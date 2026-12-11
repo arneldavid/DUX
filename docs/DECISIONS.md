@@ -41,6 +41,7 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 2. **Strict domain boundary.** Research URLs are constrained to the same registrable domain as the company website input. This prevents accidental cross-site fetches.
 3. **Manual-friendly fallback.** If AI summary output is empty, DUX now writes a fallback summary from fetched text so the user can edit manually instead of seeing a blank state.
 4. **Simplified result actions.** The result card now focuses on copy + optional character-limit adjustment, removing multiple style shortcut buttons to reduce UI clutter.
+5. **Research interaction simplified.** Instead of automatic multi-page crawling, research now summarizes the active company-site page (the user chooses the page by navigating there) and keeps manual summary editing as the fallback-first workflow.
 
 ## 2026-12-11 - Milestone 5
 
