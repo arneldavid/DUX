@@ -61,10 +61,10 @@ Good to know:
 
 1. In **Settings → My profile**, paste your resume and about-me text, then save.
 2. In **Write**, capture a job post first.
-3. In card 3 (**Generate letter**), choose tone, length, model and optional emphasis, then click **Generate cover letter**.
-4. Set **Max characters** if you want a hard ceiling.
+3. In card 3 (**Generate letter**), choose length/model, add optional instructions, then click **Generate cover letter**.
+4. Default max-character target is **800** (change it if needed).
 5. In card 5 (**Result**), edit as needed, then copy.
-6. If needed, click **Adjust to max characters** to rewrite toward your limit.
+6. Use **Revision request** for follow-up rewrites (for example tone changes or paragraph edits).
 
 Notes:
 - Contact details are removed from resume text before it is sent to Claude, then added back to the letter locally in the signature block.

@@ -22,11 +22,16 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const [letterBusy, setLetterBusy] = useState<'generate' | 'refine' | null>(null);
   const [researchBusy, setResearchBusy] = useState(false);
   const [error, setError] = useState<{ message: string; needsAccess: boolean; kind: CaptureKind } | null>(null);
+  const [revisionInstruction, setRevisionInstruction] = useState('');
   const [displayLetter, setDisplayLetter] = useState('');
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
-    void send('draft.get').then((d) => setDraft(d)).finally(() => setLoaded(true));
+    void send('draft.get').then((d) => {
+      const fixed = (d.letterOptions.maxChars ?? 0) <= 0 ? { ...d, letterOptions: { ...d.letterOptions, maxChars: 800 } } : d;
+      setDraft(fixed);
+      void send('draft.save', fixed).catch(() => {});
+    }).finally(() => setLoaded(true));
   }, []);
 
   useEffect(() => {
@@ -370,17 +375,6 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
       </Card>
 
       <Card title="4. Generate letter">
-        <div className="mb-3 grid grid-cols-2 gap-2">
-          {(['Professional', 'Warm', 'Confident', 'Concise'] as const).map((tone) => (
-            <button
-              key={tone}
-              onClick={() => update({ ...draft, letterOptions: { ...draft.letterOptions, tone } })}
-              className={`h-9 rounded-xl text-xs font-medium ${draft.letterOptions.tone === tone ? 'bg-primary/20 text-primary' : 'bg-field text-ink'}`}
-            >
-              {tone}
-            </button>
-          ))}
-        </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="length" className="mb-1 block text-xs font-medium text-muted">Length</label>
@@ -422,7 +416,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           </select>
         </div>
         <div className="mt-3">
-          <label htmlFor="emphasis" className="mb-1 block text-xs font-medium text-muted">What to emphasise (optional)</label>
+          <label htmlFor="emphasis" className="mb-1 block text-xs font-medium text-muted">Additional instructions (optional)</label>
           <textarea
             id="emphasis"
             rows={3}
@@ -432,21 +426,21 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           />
         </div>
         <div className="mt-3">
-          <label htmlFor="max-chars" className="mb-1 block text-xs font-medium text-muted">Max characters (optional)</label>
+          <label htmlFor="max-chars" className="mb-1 block text-xs font-medium text-muted">Max characters</label>
           <input
             id="max-chars"
             type="number"
             min={0}
             max={10000}
-            value={draft.letterOptions.maxChars ?? 0}
+            value={draft.letterOptions.maxChars ?? 800}
             onChange={(e) => {
               const n = Number(e.target.value);
-              update({ ...draft, letterOptions: { ...draft.letterOptions, maxChars: Number.isFinite(n) ? Math.max(0, Math.min(10000, Math.trunc(n))) : 0 } });
+              update({ ...draft, letterOptions: { ...draft.letterOptions, maxChars: Number.isFinite(n) ? Math.max(200, Math.min(10000, Math.trunc(n))) : 800 } });
             }}
             className="h-10 w-full rounded-xl bg-field px-3 text-sm"
-            placeholder="0 = no strict limit"
+            placeholder="800"
           />
-          <p className="mt-1 text-xs text-muted">If set, DUX keeps the letter close to this count and never above it.</p>
+          <p className="mt-1 text-xs text-muted">DUX keeps the letter close to this count and never above it.</p>
         </div>
         <div className="mt-3">
           <Button onClick={generateLetter} disabled={letterBusy !== null} icon={<Sparkles size={18} />}>
@@ -477,14 +471,29 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             Save to tracker
           </Button>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => void refine(`Rewrite this letter to be close to ${draft.letterOptions.maxChars || 1200} characters, keep key evidence, and do not exceed ${draft.letterOptions.maxChars || 1200} characters.`)}
-            disabled={letterBusy !== null || !displayLetter.trim() || !(draft.letterOptions.maxChars && draft.letterOptions.maxChars > 0)}
-          >
-            {letterBusy === 'refine' ? 'Adjusting…' : 'Adjust to max characters'}
-          </Button>
+        <div className="mt-3">
+          <label htmlFor="revision" className="mb-1 block text-xs font-medium text-muted">Revision request (optional)</label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              id="revision"
+              value={revisionInstruction}
+              onChange={(e) => setRevisionInstruction(e.target.value)}
+              className="h-10 flex-1 rounded-xl bg-field px-3 text-sm"
+              placeholder="Example: Rewrite this in a warmer tone and make paragraph 2 more specific."
+            />
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const text = revisionInstruction.trim();
+                if (!text) return;
+                void refine(text);
+                setRevisionInstruction('');
+              }}
+              disabled={letterBusy !== null || !displayLetter.trim() || !revisionInstruction.trim()}
+            >
+              {letterBusy === 'refine' ? 'Applying…' : 'Apply revision'}
+            </Button>
+          </div>
         </div>
       </Card>
     </div>

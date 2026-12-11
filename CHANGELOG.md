@@ -34,6 +34,12 @@
 - Company research now summarizes the currently open company-site page instead of auto-crawling multiple pages.
 - Company summary is auto-seeded from captured job-post text when possible.
 
+### Changed (follow-up UX)
+- Default max-character target for letters is now 800.
+- Generate card removed tone chips; it now focuses on model, length, additional instructions and max characters.
+- Result card replaced the old adjust action with a freeform **Revision request** input ("reply" style edits).
+- Letter generation/refinement now retries once if the model returns incomplete output (for example only a sign-off).
+
 ### UI
 - Tracker controls were adjusted to prevent action-button clipping in narrow panel layouts.
 

@@ -4,7 +4,7 @@ import { generateLetter } from './service';
 
 const claude = {
   send: async () => ({
-    content: [{ type: 'text', text: 'Generated letter text.' }],
+    content: [{ type: 'text', text: 'Dear Hiring Manager, I am excited about this role at Acme because your platform work matches my experience leading frontend and API projects. I recently shipped customer-facing improvements, collaborated across teams, and improved reliability with tests and monitoring. I would welcome the chance to contribute that same practical approach to your team. Thank you for your time and consideration.' }],
     usage: { input_tokens: 1200, output_tokens: 300 },
   }),
 };
@@ -23,7 +23,7 @@ describe('letter service', () => {
       effort: 'low',
       emphasis: '',
     });
-    expect(res.text).toContain('Generated letter text.');
+    expect(res.text).toContain('Dear Hiring Manager');
     expect(res.text).toContain('jane@x.com');
     expect(res.usage.inputTokens).toBe(1200);
     expect(res.usage.estimatedCostUsd).toBeGreaterThan(0);

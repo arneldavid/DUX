@@ -49,13 +49,14 @@ export async function summarizeCompanyText(
     system: [
       'You summarize company pages for job applications.',
       'Use only facts from the page text.',
-      'Return a concise summary with these headings:',
+      'Return a practical summary (about 140-260 words) with these headings:',
       '- What the company does',
       '- Products/services',
       '- Values/culture signals',
       '- Recent signals or news',
       '- Points relevant to this role',
-      'If unknown, write "Unknown" for that line.',
+      'Each heading should have 1-3 concrete bullet points taken from the page text.',
+      'If the page is thin, explicitly say that information is limited and list any concrete facts still available.',
       'Return plain text only.',
     ].join('\n'),
     messages: [{

@@ -26,6 +26,8 @@ export interface LetterResult {
   createdAt: string;
 }
 
+export const DEFAULT_LETTER_MAX_CHARS = 800;
+
 export const LENGTH_WORDS: Record<Length, number> = { Short: 150, Standard: 250, Detailed: 350 };
 
 export function estimateCost(model: string, inputTokens: number, outputTokens: number): number {

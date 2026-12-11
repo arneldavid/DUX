@@ -42,6 +42,9 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 3. **Manual-friendly fallback.** If AI summary output is empty, DUX now writes a fallback summary from fetched text so the user can edit manually instead of seeing a blank state.
 4. **Simplified result actions.** The result card now focuses on copy + optional character-limit adjustment, removing multiple style shortcut buttons to reduce UI clutter.
 5. **Research interaction simplified.** Instead of automatic multi-page crawling, research now summarizes the active company-site page (the user chooses the page by navigating there) and keeps manual summary editing as the fallback-first workflow.
+6. **Letter controls simplified for revision-first workflow.** Tone chips and the separate "adjust to max characters" action were removed. The flow now uses (a) optional additional instructions during generation and (b) a freeform revision-request box after generation.
+7. **Default target length set to 800 chars.** New drafts start at 800 max characters to give a short but complete default output.
+8. **Short/incomplete model outputs are retried once.** If the model returns sign-off-only or otherwise too-short content, DUX retries with a stricter prompt before showing an error.
 
 ## 2026-12-11 - Milestone 5
 
