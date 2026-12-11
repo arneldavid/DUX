@@ -7,7 +7,7 @@ A personal Chrome and Brave extension that helps you apply for jobs faster and b
 - **Track** every application in one place, locally and optionally in your own Airtable base (milestones 5 and 7).
 - **Snippets**: saved text you can copy or insert into any web form (milestone 6).
 
-> **Status: milestone 4 of 8 (research).** Capture works, letters work, and company research is now available. Tracker, snippets, downloads and Answer-with-DUX are still in later milestones. See [CHANGELOG.md](CHANGELOG.md).
+> **Status: milestone 5 of 8 (tracker).** Capture, letters, research, and tracker are now available. Snippets, downloads and Answer-with-DUX are still in later milestones. See [CHANGELOG.md](CHANGELOG.md).
 
 The full product spec is in [SPEC.md](SPEC.md). Design choices that differ from the spec are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -81,6 +81,24 @@ Notes:
 - LinkedIn URLs are rejected for research. Use the company's own website.
 - Research uses AI to summarize fetched company pages, then stores the summary in your current draft for the letter prompt.
 - If AI returns no text, DUX now places a fallback summary you can edit manually.
+
+## Tracker (milestone 5)
+
+### Side panel tracker
+- Search box + status chips.
+- Dashboard snapshot: weekly applied vs goal, status counts, follow-ups due.
+- Compact list cards.
+- Detail editor with inline fields, status change, follow-up date, notes, copy contact email, open job/company links.
+
+### Full-page tracker
+- Open from side panel (**Open full tracker**).
+- Table columns for company, role, status, applied, follow-up, source, contact email, website, tags, notes.
+- Filters (status, source, tag, applied date range).
+- Bulk actions: mark selected Applied, delete selected.
+- Export CSV / Import CSV.
+
+### Write-tab integration
+- Card 5 now has **Save to tracker** to create/update application records from your captured job + generated letter.
 
 ## Developing
 

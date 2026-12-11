@@ -41,3 +41,9 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 2. **Strict domain boundary.** Research URLs are constrained to the same registrable domain as the company website input. This prevents accidental cross-site fetches.
 3. **Manual-friendly fallback.** If AI summary output is empty, DUX now writes a fallback summary from fetched text so the user can edit manually instead of seeing a blank state.
 4. **Simplified result actions.** The result card now focuses on copy + optional character-limit adjustment, removing multiple style shortcut buttons to reduce UI clutter.
+
+## 2026-12-11 - Milestone 5
+
+1. **Tracker scope shipped as practical core.** Side-panel tracker + full-page table + CSV + bulk actions are implemented in local storage first, matching milestone intent without Airtable sync yet.
+2. **Column resizing deferred.** Full-page tracker supports sorting and inline editing now; resizable columns are deferred to polish to keep this milestone stable.
+3. **Delete undo in side-panel flow.** A 5-second undo path is implemented in side-panel tracker delete flow; full-page bulk delete uses confirmation.

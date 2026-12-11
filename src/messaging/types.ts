@@ -3,6 +3,8 @@ import type { WriteDraft } from '../features/capture/draft';
 import type { CaptureKind, CaptureResult, PageType } from '../features/capture/types';
 import type { LetterOptions, LetterResult } from '../features/letters/types';
 import type { CompanyResearchResult } from '../features/research/types';
+import type { Application } from '../storage/schema';
+import type { TrackerDashboard } from '../features/tracker/service';
 
 /** Every message between UI and background is defined here (spec section 4). Add a feature = add types. */
 export interface MessageMap {
@@ -25,6 +27,15 @@ export interface MessageMap {
   'letter.refine': { req: { currentLetter: string; instruction: string; options: LetterOptions }; res: LetterResult };
   'letter.shortMessage': { req: { letterText: string; model: string }; res: LetterResult };
   'research.company': { req: { website: string; company: string; roleTitle: string; model: string; maxUses?: number }; res: CompanyResearchResult };
+  'tracker.list': { req: void; res: Application[] };
+  'tracker.save': { req: Application; res: Application };
+  'tracker.remove': { req: { id: string }; res: void };
+  'tracker.upsertFromDraft': { req: { draft: WriteDraft }; res: Application };
+  'tracker.dashboard': { req: void; res: TrackerDashboard };
+  'tracker.exportCsv': { req: void; res: { csv: string } };
+  'tracker.importCsv': { req: { csv: string }; res: { imported: number } };
+  'tracker.bulkStatus': { req: { ids: string[]; status: Application['status'] }; res: { updated: number } };
+  'tracker.bulkDelete': { req: { ids: string[] }; res: { removed: number } };
   'panel.mode': { req: void; res: { sidePanel: boolean } };
 }
 export type MessageType = keyof MessageMap;

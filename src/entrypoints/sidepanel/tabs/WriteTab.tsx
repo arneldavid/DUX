@@ -165,6 +165,15 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     toast('Copied.');
   }
 
+  async function saveToTracker() {
+    try {
+      const app = await send('tracker.upsertFromDraft', { draft });
+      toast(`Saved to tracker: ${app.company} · ${app.roleTitle}`);
+    } catch (e) {
+      toast(toDuxError(e).message, 'error');
+    }
+  }
+
   async function runResearch() {
     const website = draft.jobForm.companyWebsite.trim();
     if (!website) {
@@ -423,6 +432,9 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
         </p>
         <div className="mt-3">
           <Button onClick={() => void copyText(displayLetter)} disabled={!displayLetter.trim()} icon={<Copy size={18} />}>Copy</Button>
+          <Button className="ml-2" variant="secondary" onClick={() => void saveToTracker()} disabled={!draft.jobForm.company.trim() || !draft.jobForm.roleTitle.trim()}>
+            Save to tracker
+          </Button>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button

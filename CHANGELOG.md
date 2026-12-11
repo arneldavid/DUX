@@ -1,5 +1,17 @@
 ﻿# Changelog
 
+## 2026-12-11 - Milestone 5: Tracker
+
+### Added
+- Tracker backend messages: list/save/remove, upsert from Write draft, dashboard, CSV export/import, bulk status, bulk delete.
+- Side-panel Tracker tab with search, status chips, dashboard snapshot, compact list and editable detail view.
+- Full-page tracker entrypoint (`tracker.html`) with table view, filters, inline edits, bulk actions, CSV export/import.
+- Write card 5 **Save to tracker** action to create/update applications directly from Write flow.
+- Follow-up due count wired to extension toolbar badge.
+
+### Tests
+- Added tracker service tests (application creation, status behavior, CSV roundtrip, dashboard metrics).
+
 ## 2026-12-11 - Milestone 4: Research
 
 ### Added
