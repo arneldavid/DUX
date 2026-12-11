@@ -1,7 +1,6 @@
 type PopupState = {
   allowed: boolean;
   reason: string;
-  host: string;
   snippets: Array<{ id: string; label: string; value: string; category: string; sensitive: boolean }>;
 };
 
@@ -137,46 +136,6 @@ export default defineUnlistedScript(() => {
         card.appendChild(btn);
       }
     }
-
-    const controls = document.createElement('div');
-    controls.style.display = 'flex';
-    controls.style.gap = '6px';
-    controls.style.marginTop = '6px';
-    card.appendChild(controls);
-
-    const block = document.createElement('button');
-    block.type = 'button';
-    block.textContent = 'Block this site';
-    block.style.flex = '1';
-    block.style.fontSize = '11px';
-    block.style.borderRadius = '8px';
-    block.style.padding = '6px 8px';
-    block.style.border = '1px solid #4B5563';
-    block.style.background = '#111827';
-    block.style.color = '#D1D5DB';
-    block.onclick = async () => {
-      if (!state?.host) return;
-      await chrome.runtime.sendMessage({ type: 'snippets.sitePolicy', payload: { host: state.host, mode: 'block' } });
-      root.style.display = 'none';
-    };
-    controls.appendChild(block);
-
-    const allow = document.createElement('button');
-    allow.type = 'button';
-    allow.textContent = 'Always allow';
-    allow.style.flex = '1';
-    allow.style.fontSize = '11px';
-    allow.style.borderRadius = '8px';
-    allow.style.padding = '6px 8px';
-    allow.style.border = '1px solid #4B5563';
-    allow.style.background = '#111827';
-    allow.style.color = '#D1D5DB';
-    allow.onclick = async () => {
-      if (!state?.host) return;
-      await chrome.runtime.sendMessage({ type: 'snippets.sitePolicy', payload: { host: state.host, mode: 'allow' } });
-      root.style.display = 'none';
-    };
-    controls.appendChild(allow);
 
     root.style.display = 'block';
   };

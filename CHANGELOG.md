@@ -1,5 +1,21 @@
 ﻿# Changelog
 
+## 2026-12-11 - Milestone 7: Airtable
+
+### Added
+- Airtable service layer in [airtable.ts](src/services/airtable.ts): connection/schema check, batched upsert (10 records per call), and full reload (applications, snippets, config).
+- Background Airtable messages: `airtable.testConnection`, `airtable.status`, `airtable.saveAll`, `airtable.reload`.
+- Monthly Airtable API call counter and unsaved-change counter in background state.
+- Tracker tab now shows **Save to Airtable · N** and call usage.
+- Settings → Connections now supports Airtable token/Base/table setup, test/connect, save, and reload.
+
+### Changed
+- Snippets now track sync metadata (`airtableRecordId`, `syncState`) like applications.
+- In-page snippet popup no longer shows per-site allow/block actions; popup control is now only via Snippets tab enable/disable.
+
+### Notes
+- Reload from Airtable now asks to discard unsaved local changes when needed.
+
 ## 2026-12-11 - Milestone 6: Snippets
 
 ### Added
@@ -27,6 +43,7 @@
 ### Changed
 - Removed the starter-snippets action from the Snippets tab.
 - Snippets tab now shows clearer popup enabled/disabled status and requests site access when enabling popup mode.
+- Removed "Block this site" and "Always allow" actions from the in-page snippet popup; popup control is now only via the Snippets tab enable/disable toggle.
 
 ## 2026-12-11 - Milestone 5: Tracker
 

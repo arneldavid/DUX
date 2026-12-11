@@ -17,7 +17,7 @@ export const reorderSnippets = (snippets: Snippet[], idsInOrder: string[]): Snip
   }));
 };
 
-export const defaultStarterSnippets = (): Omit<Snippet, 'id' | 'createdAt' | 'updatedAt' | 'order'>[] => [
+export const defaultStarterSnippets = (): Omit<Snippet, 'id' | 'createdAt' | 'updatedAt' | 'order' | 'lastUsedAt' | 'airtableRecordId' | 'syncState'>[] => [
   { label: 'Full name', value: '', category: 'Contact', sensitive: false, pinned: true, useCount: 0 },
   { label: 'Email', value: '', category: 'Contact', sensitive: true, pinned: true, useCount: 0 },
   { label: 'Phone', value: '', category: 'Contact', sensitive: true, pinned: true, useCount: 0 },
@@ -41,6 +41,8 @@ export const materializeStarterSnippets = (): Snippet[] => {
     createdAt,
     updatedAt: createdAt,
     order: i,
+    airtableRecordId: null,
+    syncState: 'local-only',
   }));
 };
 
@@ -63,25 +65,6 @@ export function canAutofillUrl(url: string, settings: Settings): { ok: boolean; 
   } catch {
     return { ok: false, reason: 'Open a normal website page first.', host: '' };
   }
-}
-
-export function upsertSitePolicy(settings: Settings, host: string, mode: 'allow' | 'block' | 'reset'): Settings {
-  const normalized = host.trim().toLowerCase().replace(/^www\./, '');
-  if (!normalized) return settings;
-  const allowed = settings.autofill.allowedSites.filter((h) => h.toLowerCase() !== normalized);
-  const blocked = settings.autofill.blockedSites.filter((h) => h.toLowerCase() !== normalized);
-  if (mode === 'allow') allowed.push(normalized);
-  if (mode === 'block') blocked.push(normalized);
-  return {
-    ...settings,
-    autofill: {
-      ...settings.autofill,
-      enabled: true,
-      mode: settings.autofill.mode === 'off' ? 'icon' : settings.autofill.mode,
-      allowedSites: Array.from(new Set(allowed)),
-      blockedSites: Array.from(new Set(blocked)),
-    },
-  };
 }
 
 export const validSnippetCategory = (category: string): category is (typeof SNIPPET_CATEGORIES)[number] =>

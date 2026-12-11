@@ -60,6 +60,8 @@ export const SnippetSchema = z.object({
   order: z.number().default(0),
   useCount: z.number().default(0),
   lastUsedAt: iso.optional(),
+  airtableRecordId: z.string().nullable().default(null),
+  syncState: z.enum(['local-only', 'synced', 'pending', 'error']).default('local-only'),
 });
 export type Snippet = z.infer<typeof SnippetSchema>;
 

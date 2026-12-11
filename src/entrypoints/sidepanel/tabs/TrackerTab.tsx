@@ -18,13 +18,15 @@ export function TrackerTab() {
   const [dashboard, setDashboard] = useState<{ weeklyApplied: number; statusCounts: Record<Application['status'], number>; perDay: { date: string; count: number }[]; responseBySource: { source: string; total: number; responded: number; rate: number }[] } | null>(null);
   const [goal, setGoal] = useState(10);
   const [deleting, setDeleting] = useState<Application | null>(null);
+  const [airtable, setAirtable] = useState<{ enabled: boolean; connected: boolean; unsaved: number; callsThisMonth: number; month: string } | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
   const load = async () => {
-    const [list, dash, settings] = await Promise.all([send('tracker.list'), send('tracker.dashboard'), send('settings.get')]);
+    const [list, dash, settings, airtableStatus] = await Promise.all([send('tracker.list'), send('tracker.dashboard'), send('settings.get'), send('airtable.status')]);
     setApps(list);
     setDashboard(dash);
     setGoal(settings.weeklyGoal || 10);
+    setAirtable(airtableStatus);
   };
 
   useEffect(() => { void load(); }, []);
@@ -85,6 +87,16 @@ export function TrackerTab() {
     await load();
   }
 
+  async function saveToAirtable() {
+    try {
+      const result = await send('airtable.saveAll');
+      toast(`Saved to Airtable. ${result.saved} records synced.`);
+      await load();
+    } catch (e) {
+      toast((e as Error).message || 'Airtable save failed.', 'error');
+    }
+  }
+
   return (
     <div className="flex flex-col gap-3 pt-2">
       <Card title="Tracker">
@@ -130,8 +142,16 @@ export function TrackerTab() {
 
         <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/tracker.html') })} icon={<ExternalLink size={16} />}>Open full tracker</Button>
+          <Button variant="ghost" onClick={() => void saveToAirtable()} disabled={!airtable?.connected || !airtable?.enabled}>
+            Save to Airtable{airtable ? ` · ${airtable.unsaved}` : ''}
+          </Button>
           {deleting && <Button variant="ghost" onClick={() => void undoDelete()}>Undo delete</Button>}
         </div>
+        {airtable && (
+          <p className="mt-2 text-xs text-muted">
+            Airtable: {airtable.connected ? 'Connected' : 'Not connected'} · Calls {airtable.callsThisMonth}/1000 ({airtable.month})
+          </p>
+        )}
       </Card>
 
       {selected && (

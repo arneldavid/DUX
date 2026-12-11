@@ -56,4 +56,10 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 
 1. **Popup trigger uses focus with enable/disable control.** When popup mode is enabled, DUX injects the popup helper on allowed tabs so snippet suggestions appear on focused editable fields; users can disable this at any time in the Snippets tab.
 2. **Autofill remains blocked on LinkedIn and password fields.** This keeps the LinkedIn safety rule from SPEC section 3 intact and avoids unsafe insertions into credential fields.
-3. **Site controls are persisted through settings.autofill.** "Always allow" and "Block this site" write to the existing allow/block lists, so no new storage structure was needed.
+3. **Popup site-control buttons removed.** The in-page popup no longer has "Always allow" and "Block this site" actions; popup behavior is controlled from the Snippets tab toggle, which matched user feedback better.
+
+## 2026-12-11 - Milestone 7
+
+1. **Schema-first Airtable connection test.** DUX validates the exact tables/fields via Airtable metadata API before enabling sync, so setup errors are explicit.
+2. **Batched upsert sync model.** Save-to-Airtable writes only unsynced local application/snippet records in chunks of up to 10, then marks them synced locally.
+3. **Explicit reload flow with discard guard.** Reload replaces local Applications/Snippets/Config from Airtable, but refuses by default when local unsaved changes exist unless the user confirms discard.

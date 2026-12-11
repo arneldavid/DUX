@@ -75,6 +75,8 @@ export function SnippetsTab() {
       sensitive: newSnippet.sensitive,
       pinned: newSnippet.pinned,
       useCount: 0,
+      airtableRecordId: null,
+      syncState: 'local-only',
     });
     setNewSnippet({ label: '', value: '', category: 'Other', sensitive: false, pinned: false });
     toast('Snippet added.');

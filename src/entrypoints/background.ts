@@ -1,4 +1,5 @@
-﻿import { ClaudeService } from '../services/claude';
+﻿import { z } from 'zod';
+import { ClaudeService } from '../services/claude';
 import { listen, type Handlers } from '../messaging/router';
 import { chromeKv } from '../storage/kv';
 import { localApplications, localProfile, localSecrets, localSettings, localSnippets } from '../storage/repositories/local';
@@ -10,8 +11,9 @@ import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../feature
 import { generateLetter, refineLetter, shortMessage } from '../features/letters/service';
 import { normalizeCompanyOrigin, researchCompany, sameCompanySite, summarizeCompanyText } from '../features/research/service';
 import { applyStatus, dashboard, dueFollowUps, fromCsv, makeApplicationFromDraft, toCsv } from '../features/tracker/service';
-import { canAutofillUrl, materializeStarterSnippets, reorderSnippets, sortSnippets, upsertSitePolicy } from '../features/snippets/service';
-import type { Application } from '../storage/schema';
+import { canAutofillUrl, materializeStarterSnippets, reorderSnippets, sortSnippets } from '../features/snippets/service';
+import { airtableReloadAll, airtableSaveAll, airtableTestConnection } from '../services/airtable';
+import type { Application, Settings, Snippet } from '../storage/schema';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
 export default defineBackground(() => {
@@ -24,6 +26,33 @@ export default defineBackground(() => {
   const hasSidePanel = typeof chrome.sidePanel?.open === 'function';
   const SNIPPET_MENU_ROOT = 'dux-snippets-root';
   const SNIPPET_MENU_PREFIX = 'dux-snippet:';
+  const AIRTABLE_META_KEY = 'dux:airtable-meta';
+  const AirtableMetaSchema = z.object({
+    month: z.string().default(() => new Date().toISOString().slice(0, 7)),
+    callsThisMonth: z.number().int().min(0).default(0),
+    configDirty: z.boolean().default(true),
+  });
+  type AirtableMeta = z.infer<typeof AirtableMetaSchema>;
+
+  const getAirtableMeta = async (): Promise<AirtableMeta> =>
+    readVersioned(chromeKv, AIRTABLE_META_KEY, AirtableMetaSchema, AirtableMetaSchema.parse({}));
+  const saveAirtableMeta = async (meta: AirtableMeta): Promise<void> => {
+    await writeVersioned(chromeKv, AIRTABLE_META_KEY, AirtableMetaSchema, meta);
+  };
+  const markConfigDirty = async (): Promise<void> => {
+    const meta = await getAirtableMeta();
+    await saveAirtableMeta({ ...meta, configDirty: true });
+  };
+  const bumpAirtableCall = async (): Promise<void> => {
+    const month = new Date().toISOString().slice(0, 7);
+    const meta = await getAirtableMeta();
+    if (meta.month !== month) {
+      await saveAirtableMeta({ month, callsThisMonth: 1, configDirty: meta.configDirty });
+      return;
+    }
+    await saveAirtableMeta({ ...meta, callsThisMonth: meta.callsThisMonth + 1 });
+  };
+  const toSyncState = async () => ((await settings.get()).airtable.enabled ? 'pending' : 'local-only') as Application['syncState'];
 
   const insertInFocusedField = async (tabId: number, value: string, frameId?: number): Promise<boolean> => {
     const [result] = await chrome.scripting.executeScript({
@@ -98,9 +127,17 @@ export default defineBackground(() => {
 
   const handlers: Handlers = {
     'settings.get': () => settings.get(),
-    'settings.update': (p) => settings.update(p),
+    'settings.update': async (p) => {
+      const saved = await settings.update(p);
+      await markConfigDirty();
+      return saved;
+    },
     'profile.get': () => profile.get(),
-    'profile.save': (p) => profile.save(p),
+    'profile.save': async (p) => {
+      const saved = await profile.save(p);
+      await markConfigDirty();
+      return saved;
+    },
     'secrets.status': async () => {
       const s = await secrets.get();
       return { claudeApiKey: !!s.claudeApiKey, airtableToken: !!s.airtableToken };
@@ -158,7 +195,7 @@ export default defineBackground(() => {
     },
     'tracker.list': () => applications.list(),
     'tracker.save': async (app) => {
-      const saved = await applications.save(app);
+      const saved = await applications.save({ ...app, syncState: await toSyncState() });
       await updateBadge();
       return saved;
     },
@@ -178,8 +215,9 @@ export default defineBackground(() => {
           createdAt: existing.createdAt,
           updatedAt: existing.updatedAt,
           activity: [...existing.activity, { at: new Date().toISOString(), text: 'Updated from Write tab' }],
+          syncState: await toSyncState(),
         }
-        : base;
+        : { ...base, syncState: await toSyncState() };
       const saved = await applications.save(app);
       await updateBadge();
       return saved;
@@ -199,6 +237,7 @@ export default defineBackground(() => {
           createdAt: now,
           updatedAt: now,
           activity: [{ at: now, text: 'Imported from CSV' }],
+          syncState: await toSyncState(),
         } as Application;
         await applications.save(app);
         imported += 1;
@@ -211,7 +250,7 @@ export default defineBackground(() => {
       let updated = 0;
       for (const app of list) {
         if (!ids.includes(app.id)) continue;
-        await applications.save(applyStatus(app, status));
+        await applications.save({ ...applyStatus(app, status), syncState: await toSyncState() });
         updated += 1;
       }
       await updateBadge();
@@ -228,7 +267,7 @@ export default defineBackground(() => {
     },
     'snippets.list': async () => sortSnippets(await snippets.list()),
     'snippets.save': async (snippet) => {
-      const saved = await snippets.save(snippet);
+      const saved = await snippets.save({ ...snippet, syncState: (await settings.get()).airtable.enabled ? 'pending' : 'local-only' });
       await refreshSnippetContextMenus();
       return saved;
     },
@@ -240,16 +279,17 @@ export default defineBackground(() => {
       const list = await snippets.list();
       const reordered = reorderSnippets(sortSnippets(list), ids);
       for (const snippet of reordered) {
-        await snippets.save(snippet);
+        await snippets.save({ ...snippet, syncState: (await settings.get()).airtable.enabled ? 'pending' : 'local-only' });
       }
       await refreshSnippetContextMenus();
     },
     'snippets.seedStarter': async () => {
       const list = await snippets.list();
       if (list.length > 0) return { created: 0 };
+      const syncState = (await settings.get()).airtable.enabled ? 'pending' : 'local-only';
       const starter = materializeStarterSnippets();
       for (const snippet of starter) {
-        await snippets.save(snippet);
+        await snippets.save({ ...snippet, syncState });
       }
       await refreshSnippetContextMenus();
       return { created: starter.length };
@@ -257,7 +297,12 @@ export default defineBackground(() => {
     'snippets.markUsed': async ({ id }) => {
       const snippet = await snippets.get(id);
       if (!snippet) return;
-      await snippets.save({ ...snippet, useCount: snippet.useCount + 1, lastUsedAt: new Date().toISOString() });
+      await snippets.save({
+        ...snippet,
+        useCount: snippet.useCount + 1,
+        lastUsedAt: new Date().toISOString(),
+        syncState: (await settings.get()).airtable.enabled ? 'pending' : 'local-only',
+      });
       await refreshSnippetContextMenus();
     },
     'snippets.insertActive': async ({ id }) => {
@@ -269,7 +314,12 @@ export default defineBackground(() => {
       if (!allow.ok) return { inserted: false, message: allow.reason ?? 'This page is not allowed for autofill.' };
       const inserted = await insertInFocusedField(tab.id, snippet.value);
       if (!inserted) return { inserted: false, message: 'Focus a text field first, then try again.' };
-      await snippets.save({ ...snippet, useCount: snippet.useCount + 1, lastUsedAt: new Date().toISOString() });
+      await snippets.save({
+        ...snippet,
+        useCount: snippet.useCount + 1,
+        lastUsedAt: new Date().toISOString(),
+        syncState: (await settings.get()).airtable.enabled ? 'pending' : 'local-only',
+      });
       await refreshSnippetContextMenus();
       return { inserted: true, message: 'Inserted.' };
     },
@@ -285,14 +335,166 @@ export default defineBackground(() => {
       return {
         allowed: allow.ok,
         reason: allow.reason ?? '',
-        host: allow.host,
         snippets: list,
       };
     },
-    'snippets.sitePolicy': async ({ host, mode }) => {
-      const next = upsertSitePolicy(await settings.get(), host, mode);
-      const saved = await settings.update({ autofill: next.autofill });
-      return saved.autofill;
+    'airtable.testConnection': async ({ token, baseId }) => {
+      const savedSecrets = await secrets.get();
+      const cfg = await settings.get();
+      const finalToken = token?.trim() || savedSecrets.airtableToken;
+      const finalBaseId = baseId?.trim() || cfg.airtable.baseId;
+      if (!finalToken || !finalBaseId) throw new DuxError('bad_request', 'Add Airtable token and Base ID first.');
+      return airtableTestConnection({
+        token: finalToken,
+        baseId: finalBaseId,
+        applicationsTable: cfg.airtable.applicationsTable,
+        snippetsTable: cfg.airtable.snippetsTable,
+        configTable: cfg.airtable.configTable,
+      }, bumpAirtableCall);
+    },
+    'airtable.status': async () => {
+      const cfg = await settings.get();
+      const sec = await secrets.get();
+      const meta = await getAirtableMeta();
+      const listApps = await applications.list();
+      const listSnippets = await snippets.list();
+      const unsaved = listApps.filter((a) => a.syncState !== 'synced').length
+        + listSnippets.filter((s) => s.syncState !== 'synced').length
+        + (meta.configDirty ? 1 : 0);
+      return {
+        enabled: cfg.airtable.enabled,
+        connected: !!(cfg.airtable.baseId && sec.airtableToken),
+        unsaved,
+        callsThisMonth: meta.callsThisMonth,
+        month: meta.month,
+      };
+    },
+    'airtable.saveAll': async () => {
+      const cfg = await settings.get();
+      const sec = await secrets.get();
+      if (!cfg.airtable.baseId || !sec.airtableToken) throw new DuxError('bad_request', 'Configure Airtable token and Base ID first.');
+      const meta = await getAirtableMeta();
+      const before = meta.callsThisMonth;
+      const result = await airtableSaveAll({
+        token: sec.airtableToken,
+        baseId: cfg.airtable.baseId,
+        applicationsTable: cfg.airtable.applicationsTable,
+        snippetsTable: cfg.airtable.snippetsTable,
+        configTable: cfg.airtable.configTable,
+      }, {
+        applications: await applications.list(),
+        snippets: await snippets.list(),
+        profile: await profile.get(),
+        settings: cfg,
+        includeConfig: meta.configDirty,
+      }, bumpAirtableCall);
+
+      for (const app of result.applications) {
+        await applications.save(app);
+      }
+      for (const snippet of result.snippets) {
+        await snippets.save(snippet);
+      }
+      await saveAirtableMeta({ ...(await getAirtableMeta()), configDirty: false });
+      await updateBadge();
+      await refreshSnippetContextMenus();
+      const after = (await getAirtableMeta()).callsThisMonth;
+      const saved = result.applications.filter((a) => a.syncState === 'synced').length + result.snippets.filter((s) => s.syncState === 'synced').length;
+      return { saved, callsThisMonth: after, callsUsed: Math.max(0, after - before) };
+    },
+    'airtable.reload': async ({ discardUnsaved } = {}) => {
+      const cfg = await settings.get();
+      const sec = await secrets.get();
+      if (!cfg.airtable.baseId || !sec.airtableToken) throw new DuxError('bad_request', 'Configure Airtable token and Base ID first.');
+
+      const status = {
+        apps: (await applications.list()).filter((a) => a.syncState !== 'synced').length,
+        snippets: (await snippets.list()).filter((s) => s.syncState !== 'synced').length,
+        configDirty: (await getAirtableMeta()).configDirty,
+      };
+      const unsaved = status.apps + status.snippets + (status.configDirty ? 1 : 0);
+      if (unsaved > 0 && !discardUnsaved) {
+        throw new DuxError('bad_request', 'You have unsaved local changes. Save first or reload with discard enabled.');
+      }
+
+      const loaded = await airtableReloadAll({
+        token: sec.airtableToken,
+        baseId: cfg.airtable.baseId,
+        applicationsTable: cfg.airtable.applicationsTable,
+        snippetsTable: cfg.airtable.snippetsTable,
+        configTable: cfg.airtable.configTable,
+      }, bumpAirtableCall);
+
+      const now = new Date().toISOString();
+      const existingApps = await applications.list();
+      for (const app of existingApps) {
+        await applications.remove(app.id);
+      }
+      for (const row of loaded.applications) {
+        if (!row.company || !row.roleTitle) continue;
+        const id = row.id ?? crypto.randomUUID();
+        await applications.save({
+          ...(makeApplicationFromDraft(WriteDraftSchema.parse({}))),
+          ...row,
+          id,
+          createdAt: now,
+          updatedAt: now,
+          activity: [{ at: now, text: 'Loaded from Airtable' }],
+          syncState: 'synced',
+        } as Application);
+      }
+
+      const existingSnippets = await snippets.list();
+      for (const snippet of existingSnippets) {
+        await snippets.remove(snippet.id);
+      }
+      for (const row of loaded.snippets) {
+        if (!row.label) continue;
+        const id = row.id ?? crypto.randomUUID();
+        await snippets.save({
+          id,
+          createdAt: now,
+          updatedAt: now,
+          label: row.label,
+          value: row.value ?? '',
+          category: row.category ?? 'Other',
+          sensitive: row.sensitive ?? false,
+          pinned: row.pinned ?? false,
+          order: row.order ?? 0,
+          useCount: row.useCount ?? 0,
+          lastUsedAt: row.lastUsedAt,
+          airtableRecordId: row.airtableRecordId ?? null,
+          syncState: 'synced',
+        } as Snippet);
+      }
+
+      const configByKey = new Map(loaded.configRows.map((r) => [String(r.fields.Key ?? ''), r]));
+      const profilePatch = {
+        resumeText: String(configByKey.get('resume_text')?.fields.Value ?? ''),
+        aboutMeText: String(configByKey.get('about_me_text')?.fields.Value ?? ''),
+        styleSamples: (() => { try { return JSON.parse(String(configByKey.get('style_samples')?.fields.Value ?? '[]')) as string[]; } catch { return []; } })(),
+        bannedPhrases: (() => { try { return JSON.parse(String(configByKey.get('banned_phrases')?.fields.Value ?? '[]')) as string[]; } catch { return []; } })(),
+      };
+      await profile.save(profilePatch);
+
+      const autofill = (() => { try { return JSON.parse(String(configByKey.get('autofill')?.fields.Value ?? '{}')) as Settings['autofill']; } catch { return undefined; } })();
+      const modelCfg = (() => { try { return JSON.parse(String(configByKey.get('models')?.fields.Value ?? '{}')) as { defaultModel?: string; effort?: Settings['effort'] }; } catch { return {}; } })();
+      const letterDefaults = (() => { try { return JSON.parse(String(configByKey.get('letter_defaults')?.fields.Value ?? '{}')) as Settings['letterDefaults']; } catch { return undefined; } })();
+      await settings.update({
+        defaultModel: modelCfg.defaultModel ?? cfg.defaultModel,
+        effort: modelCfg.effort ?? cfg.effort,
+        letterDefaults: letterDefaults ?? cfg.letterDefaults,
+        autofill: autofill ?? cfg.autofill,
+      });
+
+      await saveAirtableMeta({ ...(await getAirtableMeta()), configDirty: false });
+      await refreshSnippetContextMenus();
+      await updateBadge();
+      return {
+        loadedApplications: loaded.applications.length,
+        loadedSnippets: loaded.snippets.length,
+        callsThisMonth: (await getAirtableMeta()).callsThisMonth,
+      };
     },
     'panel.mode': () => ({ sidePanel: hasSidePanel }),
   };

@@ -1,4 +1,4 @@
-﻿import type { Profile, Settings, Snippet } from '../storage/schema';
+﻿import type { Profile, Snippet, Settings } from '../storage/schema';
 import type { WriteDraft } from '../features/capture/draft';
 import type { CaptureKind, CaptureResult, PageType } from '../features/capture/types';
 import type { LetterOptions, LetterResult } from '../features/letters/types';
@@ -46,9 +46,12 @@ export interface MessageMap {
   'snippets.insertActive': { req: { id: string }; res: { inserted: boolean; message: string } };
   'snippets.popupState': {
     req: { url: string };
-    res: { allowed: boolean; reason: string; host: string; snippets: Array<{ id: string; label: string; value: string; category: Snippet['category']; sensitive: boolean }> };
+    res: { allowed: boolean; reason: string; snippets: Array<{ id: string; label: string; value: string; category: Snippet['category']; sensitive: boolean }> };
   };
-  'snippets.sitePolicy': { req: { host: string; mode: 'allow' | 'block' | 'reset' }; res: Settings['autofill'] };
+  'airtable.testConnection': { req: { token?: string; baseId?: string }; res: { ok: boolean; missing: string[] } };
+  'airtable.status': { req: void; res: { enabled: boolean; connected: boolean; unsaved: number; callsThisMonth: number; month: string } };
+  'airtable.saveAll': { req: void; res: { saved: number; callsThisMonth: number } };
+  'airtable.reload': { req: { discardUnsaved?: boolean } | void; res: { loadedApplications: number; loadedSnippets: number; callsThisMonth: number } };
   'panel.mode': { req: void; res: { sidePanel: boolean } };
 }
 export type MessageType = keyof MessageMap;

@@ -7,7 +7,7 @@ A personal Chrome and Brave extension that helps you apply for jobs faster and b
 - **Track** every application in one place, locally and optionally in your own Airtable base (milestones 5 and 7).
 - **Snippets**: saved text you can copy or insert into web forms (available now).
 
-> **Status: milestone 6 of 8 (snippets).** Capture, letters, research, tracker and snippets are now available. Airtable sync and final polish are still in later milestones. See [CHANGELOG.md](CHANGELOG.md).
+> **Status: milestone 7 of 8 (Airtable).** Capture, letters, research, tracker, snippets and Airtable sync are now available. Final polish remains in milestone 8. See [CHANGELOG.md](CHANGELOG.md).
 
 The full product spec is in [SPEC.md](SPEC.md). Design choices that differ from the spec are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -109,6 +109,14 @@ Notes:
 - Shortcut **Alt+Shift+S** opens the snippet popup on the current page.
 - Use **Enable popup / Disable popup** in the Snippets tab to control automatic on-focus popup behavior.
 - The in-page popup is blocked on `linkedin.com` and on password fields.
+
+## Airtable sync (milestone 7)
+
+1. In **Settings → Connections**, paste your Airtable token, set Base ID and table names, then click **Test and connect Airtable**.
+2. DUX validates required tables/fields before enabling sync.
+3. Use **Save to Airtable** from Tracker or Settings to sync unsaved local changes in batches.
+4. Use **Reload from Airtable** to replace local data with Airtable data.
+5. Settings and Tracker show unsaved count and monthly Airtable API calls.
 
 ## Developing
 

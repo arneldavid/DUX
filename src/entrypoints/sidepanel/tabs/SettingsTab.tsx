@@ -18,10 +18,21 @@ export function SettingsTab({ settings, onSettings }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [hasAirtableToken, setHasAirtableToken] = useState<boolean | null>(null);
+  const [airtableToken, setAirtableToken] = useState('');
+  const [showAirtableToken, setShowAirtableToken] = useState(false);
+  const [airtableStatus, setAirtableStatus] = useState<{ enabled: boolean; connected: boolean; unsaved: number; callsThisMonth: number; month: string } | null>(null);
 
   useEffect(() => {
-    void send('secrets.status').then((s) => setHasKey(s.claudeApiKey)).catch(() => setHasKey(false));
+    void send('secrets.status').then((s) => {
+      setHasKey(s.claudeApiKey);
+      setHasAirtableToken(s.airtableToken);
+    }).catch(() => {
+      setHasKey(false);
+      setHasAirtableToken(false);
+    });
     void send('profile.get').then(setProfile).catch(() => setProfile(null));
+    void send('airtable.status').then(setAirtableStatus).catch(() => setAirtableStatus(null));
   }, []);
 
   // The saved key never comes back to the UI; only whether one exists.
@@ -53,6 +64,61 @@ export function SettingsTab({ settings, onSettings }: Props) {
 
   async function setTheme(theme: Settings['theme']) {
     onSettings(await send('settings.update', { theme }));
+  }
+
+  async function saveAirtableSettings() {
+    if (!settings) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const token = airtableToken.trim();
+      if (token) await send('secrets.set', { airtableToken: token });
+      const check = await send('airtable.testConnection', { baseId: settings.airtable.baseId });
+      if (!check.ok) {
+        setMessage({ ok: false, text: `Airtable is missing required schema: ${check.missing.join('; ')}` });
+        return;
+      }
+      const next = await send('settings.update', { airtable: { ...settings.airtable, enabled: true } });
+      onSettings(next);
+      setHasAirtableToken(true);
+      setAirtableToken('');
+      setAirtableStatus(await send('airtable.status'));
+      setMessage({ ok: true, text: 'Airtable connected.' });
+    } catch (e) {
+      setMessage({ ok: false, text: toDuxError(e).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveToAirtable() {
+    try {
+      const result = await send('airtable.saveAll');
+      toast(`Saved ${result.saved} records to Airtable.`);
+      setAirtableStatus(await send('airtable.status'));
+    } catch (e) {
+      toast(toDuxError(e).message, 'error');
+    }
+  }
+
+  async function reloadFromAirtable() {
+    try {
+      await send('airtable.reload', { discardUnsaved: false });
+      toast('Reloaded from Airtable.');
+    } catch (e) {
+      const err = toDuxError(e);
+      if (err.code === 'bad_request' && err.message.includes('unsaved')) {
+        const ok = confirm('You have unsaved local changes. Discard local changes and reload from Airtable?');
+        if (!ok) return;
+        await send('airtable.reload', { discardUnsaved: true });
+        toast('Reloaded from Airtable.');
+      } else {
+        toast(err.message, 'error');
+      }
+    }
+    setAirtableStatus(await send('airtable.status'));
+    setProfile(await send('profile.get'));
+    onSettings(await send('settings.get'));
   }
 
   async function saveProfile() {
@@ -104,6 +170,75 @@ export function SettingsTab({ settings, onSettings }: Props) {
         <p className="mt-3 text-xs text-muted">
           Stored only in this browser. Use a key made just for DUX, with a monthly spend limit set in the Claude Console.
         </p>
+
+        <hr className="my-4 border-[var(--card-border)]" />
+
+        <div className="mb-2 flex items-center gap-2">
+          <span className="text-xs font-medium text-muted">Airtable token</span>
+          {hasAirtableToken !== null && <Tag tone={hasAirtableToken ? 'success' : 'accent'}>{hasAirtableToken ? 'Saved' : 'Not set'}</Tag>}
+        </div>
+        <div className="flex items-end gap-2">
+          <Input
+            className="flex-1"
+            label="Paste Airtable token"
+            type={showAirtableToken ? 'text' : 'password'}
+            value={airtableToken}
+            onChange={(e) => setAirtableToken(e.target.value)}
+            placeholder={hasAirtableToken ? '•••••••• (saved)' : 'pat...'}
+            icon={<KeyRound size={18} strokeWidth={1.75} />}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <IconButton label={showAirtableToken ? 'Hide token' : 'Show token'} onClick={() => setShowAirtableToken((v) => !v)} className="mb-0.5">
+            {showAirtableToken ? <EyeOff size={18} strokeWidth={1.75} /> : <Eye size={18} strokeWidth={1.75} />}
+          </IconButton>
+        </div>
+
+        <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
+          <Input
+            label="Airtable Base ID"
+            value={settings?.airtable.baseId ?? ''}
+            onChange={(e) => settings && onSettings({ ...settings, airtable: { ...settings.airtable, baseId: e.target.value } })}
+            placeholder="app..."
+          />
+          <Input
+            label="Applications table"
+            value={settings?.airtable.applicationsTable ?? 'Applications'}
+            onChange={(e) => settings && onSettings({ ...settings, airtable: { ...settings.airtable, applicationsTable: e.target.value } })}
+          />
+          <Input
+            label="Snippets table"
+            value={settings?.airtable.snippetsTable ?? 'Snippets'}
+            onChange={(e) => settings && onSettings({ ...settings, airtable: { ...settings.airtable, snippetsTable: e.target.value } })}
+          />
+          <Input
+            label="Config table"
+            value={settings?.airtable.configTable ?? 'Config'}
+            onChange={(e) => settings && onSettings({ ...settings, airtable: { ...settings.airtable, configTable: e.target.value } })}
+          />
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              if (!settings) return;
+              const saved = await send('settings.update', { airtable: settings.airtable });
+              onSettings(saved);
+              await saveAirtableSettings();
+            }}
+            disabled={busy || !settings?.airtable.baseId.trim()}
+          >
+            {busy ? 'Testing…' : 'Test and connect Airtable'}
+          </Button>
+          <Button variant="ghost" onClick={() => void saveToAirtable()} disabled={!airtableStatus?.connected || !airtableStatus?.enabled}>Save to Airtable</Button>
+          <Button variant="ghost" onClick={() => void reloadFromAirtable()} disabled={!airtableStatus?.connected}>Reload from Airtable</Button>
+        </div>
+        {airtableStatus && (
+          <p className="mt-2 text-xs text-muted">
+            Unsaved changes: {airtableStatus.unsaved} · Airtable calls this month: {airtableStatus.callsThisMonth}/1000 ({airtableStatus.month})
+          </p>
+        )}
       </Card>
 
       <Card title="Appearance">

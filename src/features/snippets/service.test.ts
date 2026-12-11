@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SettingsSchema, type Snippet } from '../../storage/schema';
-import { canAutofillUrl, reorderSnippets, sortSnippets, upsertSitePolicy } from './service';
+import { canAutofillUrl, reorderSnippets, sortSnippets } from './service';
 
 const baseSettings = () => SettingsSchema.parse({
   autofill: {
@@ -22,6 +22,8 @@ const sample = (id: string, order: number, pinned = false): Snippet => ({
   pinned,
   order,
   useCount: 0,
+  airtableRecordId: null,
+  syncState: 'local-only',
 });
 
 describe('snippet service', () => {
@@ -41,14 +43,6 @@ describe('snippet service', () => {
     const blocked = baseSettings();
     blocked.autofill.blockedSites.push('example.com');
     expect(canAutofillUrl('https://example.com/apply', blocked).ok).toBe(false);
-  });
-
-  it('updates allow/block policy lists', () => {
-    const updated = upsertSitePolicy(baseSettings(), 'jobs.example.com', 'allow');
-    expect(updated.autofill.allowedSites).toContain('jobs.example.com');
-    const blocked = upsertSitePolicy(updated, 'jobs.example.com', 'block');
-    expect(blocked.autofill.blockedSites).toContain('jobs.example.com');
-    expect(blocked.autofill.allowedSites).not.toContain('jobs.example.com');
   });
 });
 
