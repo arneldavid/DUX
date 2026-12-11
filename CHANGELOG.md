@@ -12,6 +12,9 @@
 - Research reads only the company's own site (same domain), up to 3 pages (`/`, `/about`, `/careers`), summarizes key facts, and writes the summary back into the draft for editing.
 - LinkedIn URLs are blocked for research.
 
+### Fixed
+- Research now requests per-site permission first, so missing host access no longer appears as a vague internet-connection failure.
+
 ## 2026-12-11 - Milestone 3: Letters (core)
 
 ### Added

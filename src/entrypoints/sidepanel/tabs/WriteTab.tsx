@@ -189,6 +189,11 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
       toast('Add a company website first.', 'error');
       return;
     }
+    const granted = await requestSiteAccess(website);
+    if (!granted) {
+      toast('DUX needs access to that company site before it can research it.', 'error');
+      return;
+    }
     setResearchBusy(true);
     try {
       const res = await send('research.company', {

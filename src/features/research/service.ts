@@ -71,7 +71,12 @@ export async function researchCompany(
     const text = await fetchPageText(url);
     if (text.length >= 200) pages.push({ url, text });
   }
-  if (!pages.length) throw new DuxError('offline', "Couldn't read the company website right now. Try again in a moment.");
+  if (!pages.length) {
+    throw new DuxError(
+      'offline',
+      "Couldn't read the company website. Check the site URL, allow access when prompted, or paste a short company summary manually.",
+    );
+  }
 
   const context = pages.map((p, i) => `<page_${i + 1} url="${p.url}">\n${p.text}\n</page_${i + 1}>`).join('\n\n');
 

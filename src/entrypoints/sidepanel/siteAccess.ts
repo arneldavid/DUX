@@ -1,7 +1,8 @@
 ﻿/** Per-site access, asked for only when the user clicks "Allow" (spec section 4: optional host permissions). */
 export const originPattern = (url: string): string | null => {
   try {
-    const u = new URL(url);
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`;
+    const u = new URL(withScheme);
     return /^https?:$/.test(u.protocol) ? `${u.origin}/*` : null;
   } catch {
     return null;
