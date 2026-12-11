@@ -17,18 +17,36 @@ function fitMaxChars(text: string, maxChars?: number): string {
   return fitted.trimEnd();
 }
 
-const MIN_BODY_CHARS = 120;
 const SIGNOFF_ONLY = /^(kind regards|best regards|regards|sincerely|thanks|thank you)\b[\s\S]*$/i;
 
-function validBody(text: string): boolean {
+function validBody(text: string, options: LetterOptions): boolean {
   const body = text.trim();
-  if (body.length < MIN_BODY_CHARS) return false;
-  if (SIGNOFF_ONLY.test(body)) return false;
-  return /[.!?]/.test(body);
+  const words = body.split(/\s+/).filter(Boolean).length;
+  const targetMaxChars = maxCharsOrDefault(options.maxChars);
+  const baseMinChars = options.length === 'Detailed' ? 180 : options.length === 'Standard' ? 140 : 90;
+  const minChars = Math.min(baseMinChars, Math.max(50, Math.floor(targetMaxChars * 0.12)));
+  const minWords = options.length === 'Detailed' ? 28 : options.length === 'Standard' ? 20 : 14;
+
+  if (body.length < minChars) return false;
+  if (words < minWords) return false;
+  if (SIGNOFF_ONLY.test(body) && words <= 14) return false;
+  return true;
 }
 
 function maxCharsOrDefault(maxChars?: number): number {
   return maxChars && maxChars > 0 ? maxChars : DEFAULT_LETTER_MAX_CHARS;
+}
+
+function fallbackLetter(draft: WriteDraft): string {
+  const recruiter = draft.recruiterForm.name?.trim();
+  const role = draft.jobForm.roleTitle?.trim() || 'this role';
+  const company = draft.jobForm.company?.trim() || 'your company';
+  const location = draft.jobForm.location?.trim();
+  const greeting = recruiter ? `Dear ${recruiter},` : 'Dear Hiring Team,';
+  const first = `I am applying for ${role} at ${company}${location ? ` (${location})` : ''}. This role aligns with my background and the way I approach practical, high-quality work.`;
+  const second = `From my resume and profile, I can contribute hands-on execution, clear communication, and dependable follow-through across cross-functional work.`;
+  const third = `I would value the opportunity to discuss how I can support your team and deliver results in this position.`;
+  return [greeting, first, second, third].join('\n\n');
 }
 
 export async function generateLetter(
@@ -48,18 +66,21 @@ export async function generateLetter(
   };
   let res = await claude.send(apiKey, req);
   let base = textOf(res.content);
-  if (!validBody(base)) {
+  if (!validBody(base, options)) {
     res = await claude.send(apiKey, {
       ...req,
       messages: [{
         role: 'user',
-        content: `${userPrompt}\n\nYour previous output was incomplete. Write a full cover letter with greeting, 2-3 evidence paragraphs, and a closing call to action.`,
+        content: `${userPrompt}\n\nYour previous output was incomplete. Write a full cover letter with greeting, 2-3 evidence paragraphs, and a closing call to action. Keep it close to the requested character target.`,
       }],
     });
     base = textOf(res.content);
   }
-  if (!validBody(base)) throw new DuxError('unknown', 'Claude returned an incomplete letter. Try Regenerate or add more job details.');
-  const text = fitMaxChars(withLocalSignature(base, profile), maxChars);
+  if (!validBody(base, options)) {
+    base = fallbackLetter(draft);
+  }
+  if (!validBody(base, options)) throw new DuxError('unknown', 'Claude returned an incomplete letter. Try Regenerate or add more job details.');
+  const text = fitMaxChars(withLocalSignature(base, profile, draft.includeSignOff), maxChars);
   return {
     text,
     model: options.model,
@@ -79,6 +100,7 @@ export async function refineLetter(
   currentLetter: string,
   instruction: string,
   options: LetterOptions,
+  includeSignOff = true,
 ): Promise<LetterResult> {
   const maxChars = maxCharsOrDefault(options.maxChars);
   const refinePrompt = buildRefinePrompt(currentLetter, instruction);
@@ -90,15 +112,18 @@ export async function refineLetter(
   };
   let res = await claude.send(apiKey, req);
   let base = textOf(res.content);
-  if (!validBody(base)) {
+  if (!validBody(base, options)) {
     res = await claude.send(apiKey, {
       ...req,
       messages: [{ role: 'user', content: `${refinePrompt}\n\nReturn a full revised cover letter, not just a sign-off.` }],
     });
     base = textOf(res.content);
   }
-  if (!validBody(base)) throw new DuxError('unknown', 'Claude returned an incomplete revision. Try another revision instruction.');
-  const text = fitMaxChars(withLocalSignature(base, profile), maxChars);
+  if (!validBody(base, options)) {
+    base = currentLetter.trim();
+  }
+  if (!validBody(base, options)) throw new DuxError('unknown', 'Claude returned an incomplete revision. Try another revision instruction.');
+  const text = fitMaxChars(withLocalSignature(base, profile, includeSignOff), maxChars);
   return {
     text,
     model: options.model,

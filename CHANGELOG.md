@@ -1,5 +1,42 @@
 ﻿# Changelog
 
+## 2026-12-11 - Tracker polish + Job description sync
+
+### Added
+- Full tracker now includes an editable **Job description** column.
+- Side-panel Tracker details now include editable **Job description**.
+- CSV export/import now round-trips `jobDescription`.
+- Airtable Applications mapping now writes/reads **Job description**.
+
+### Changed
+- Full tracker table now uses clearer borders, wider default layout, and stronger resize handles.
+- Long-text editors (Job description and Notes) now use minimum height to avoid clipping.
+- Full tracker controls are now sticky and the table header stays visible while scrolling long datasets.
+- Status cell now shows only the dropdown (removed duplicate status pill in each row).
+- Tracker and Settings now refresh Airtable unsaved indicators automatically after edits.
+- Snippet popup now supports category tabs, stronger hover highlighting, explicit copy feedback, and a close button.
+- Snippets tab now includes explicit up/down reorder controls for popup order.
+- Snippet popup now supports sticky header controls, **Keep window open**, and per-button Copy → Copied feedback.
+- Snippets now support custom categories, popup category/snippet visibility filters, and full-category tab coverage.
+- Snippets tab now has **Save order** to persist ordering and trigger Airtable sync (when connected).
+- Snippets tab now has a single **Save** action for ordering + popup/category visibility settings.
+- Snippet cards and new-snippet form now include a **Show in popup** checkbox.
+- Category settings now support create/edit/delete for custom categories.
+- Snippet popup now falls back safely when saved popup snippet filters become stale, preventing false "No snippets yet" states.
+- Sidepanel text inputs/selects/textareas now have consistent subtle borders for clearer visibility across tabs.
+- Letter generation incomplete-output guard is now less strict and retries more reliably, reducing false "incomplete letter" errors on valid drafts.
+- Added a first-run checklist card in the side panel with quick navigation actions for key setup, profile resume, and snippets.
+- Write card 5 now includes an **Include sign-off** checkbox and a larger, more visible revision request textbox with unified styling.
+- Letter generation now uses a local fallback body when Claude returns incomplete content twice, preventing repeated hard-stop errors.
+- Revision instructions now enforce explicit "do not include company/location" requests in final output cleanup.
+- Sign-off handling now de-duplicates trailing signature blocks to avoid double sign-offs.
+- Result card controls were polished: sign-off switch aligned with Copy, centered Apply revision, and a distinct Save to tracker style.
+- Revision cleanup now handles broader wording variants (do not/don't/dont/omit/remove) for company/location removal.
+- Scrollbars were restyled across the extension and snippet popup; popup scrolling is now limited to content area so the sticky header remains clean.
+- Revision request now regenerates using merged instructions (same behavior direction as Additional Instructions) before final cleanup.
+- Checkbox styling was modernized globally, including tracker tables and snippet controls.
+- Snippet popup keep-open control is now a switch, with one-line tab-style category buttons in a cleaner header.
+
 ## 2026-12-11 - Milestone 7: Airtable
 
 ### Added

@@ -67,3 +67,13 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 5. **Snippet popup actions are task-focused.** The popup now prioritizes per-snippet Copy/Insert and quick Disable popup, with site allow/block controls removed per user preference.
 6. **Top-header navigation in side panel.** The bottom nav was moved to the header to prevent clipping/overlap in narrow side-panel heights while keeping the same four-tab structure.
 7. **Single settings save flow.** Profile and non-secret settings use one shared "Save changes" action to reduce button overload; secret key/token saves remain separate explicit actions.
+
+## 2026-12-11 - Tracker polish (post-milestone 7)
+
+1. **Job description promoted to first-class tracker field.** It is now editable in side-panel/full tracker, included in CSV import/export, and mapped in Airtable sync for later review quality.
+2. **Table readability over dense fit.** Full tracker now uses stronger grid borders, larger base width, and minimum text-area heights to prevent clipping during column resizing.
+3. **Sticky controls for long tables.** Full tracker controls and table headers are kept visible during vertical scrolling to reduce context loss while editing many rows.
+4. **Popup navigation by category.** Snippet popup now groups snippets behind category tabs while preserving saved snippet order.
+5. **Popup visibility is user-filtered.** Category and snippet-level inclusion are controlled from the Snippets tab and stored in autofill settings.
+6. **Order save is explicit for snippet arrangement.** Reordering in the Snippets tab can be staged locally and then committed with the unified Save action, which also attempts Airtable sync.
+7. **Unified snippets save action.** Snippets tab now uses one Save action for order plus popup/category visibility settings to reduce fragmented controls.

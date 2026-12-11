@@ -12,6 +12,7 @@ export const WriteDraftSchema = z.object({
       location: z.string().default(''),
       workType: z.enum([...WORK_TYPES, '']).default(''),
       companyWebsite: z.string().default(''),
+      companyProfileUrl: z.string().default(''),
     })
     .prefault({}),
   recruiter: CaptureResultSchema.nullable().default(null),
@@ -21,6 +22,8 @@ export const WriteDraftSchema = z.object({
     .object({ name: z.string().default(''), title: z.string().default(''), profileUrl: z.string().default('')     })
     .prefault({}),
   companySummary: z.string().default(''),
+  includeCompanySummary: z.boolean().default(true),
+  includeSignOff: z.boolean().default(true),
   letterOptions: z
     .object({
       tone: z.enum(['Professional', 'Warm', 'Confident', 'Concise']).default('Professional'),

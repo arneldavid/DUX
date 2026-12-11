@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Eye, EyeOff, KeyRound } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
+import { STORAGE_KEYS } from '../../../shared/constants';
 import type { Profile, Settings } from '../../../storage/schema';
 import { Button, Card, Input, IconButton, Tag, useToast } from '../../../ui/components';
 
@@ -49,6 +50,17 @@ export function SettingsTab({ settings, onSettings }: Props) {
   }, []);
 
   useEffect(() => {
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area !== 'local') return;
+      const keys = [STORAGE_KEYS.applications, STORAGE_KEYS.snippets, STORAGE_KEYS.settings, STORAGE_KEYS.profile, 'dux:airtable-meta'];
+      if (!keys.some((key) => key in changes)) return;
+      void send('airtable.status').then(setAirtableStatus).catch(() => {});
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, []);
+
+  useEffect(() => {
     if (!settings) return;
     if (!savedAirtable) setSavedAirtable(settings.airtable);
   }, [settings, savedAirtable]);
@@ -60,6 +72,9 @@ export function SettingsTab({ settings, onSettings }: Props) {
   const airtableDirty = useMemo(() =>
     !!settings && !!savedAirtable && JSON.stringify(settings.airtable) !== JSON.stringify(savedAirtable),
   [settings, savedAirtable]);
+
+  const localUnsaved = Number(profileDirty) + Number(airtableDirty);
+  const totalUnsaved = (airtableStatus?.unsaved ?? 0) + localUnsaved;
 
   const hasPendingChanges = profileDirty || airtableDirty || ((airtableStatus?.unsaved ?? 0) > 0);
 
@@ -224,7 +239,10 @@ export function SettingsTab({ settings, onSettings }: Props) {
 
         {airtableStatus && (
           <p className="mt-2 text-xs text-muted">
-            Unsaved changes: {airtableStatus.unsaved} · Calls this month: {airtableStatus.callsThisMonth}/1000 ({airtableStatus.month})
+            Unsaved changes: <span className={totalUnsaved > 0 ? 'text-danger' : 'text-success'}>{totalUnsaved}</span>
+            {' '}· Sync pending: {airtableStatus.unsaved}
+            {' '}· Local form edits: {localUnsaved}
+            {' '}· Calls this month: {airtableStatus.callsThisMonth}/1000 ({airtableStatus.month})
           </p>
         )}
 

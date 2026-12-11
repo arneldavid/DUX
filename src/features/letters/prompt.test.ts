@@ -50,4 +50,16 @@ describe('prompt builder', () => {
     expect(out).toContain('Jane Doe');
     expect(out).toContain('jane@x.com');
   });
+
+  it('does not duplicate sign-off blocks', () => {
+    const input = 'Letter body.\n\nKind regards\nJane Doe\njane@x.com\n+1 555 111 2222';
+    const out = withLocalSignature(input, profile, true);
+    expect((out.match(/Kind regards/g) ?? []).length).toBe(1);
+  });
+
+  it('can omit sign-off block when requested', () => {
+    const input = 'Letter body.\n\nKind regards\nJane Doe';
+    const out = withLocalSignature(input, profile, false);
+    expect(out).toBe('Letter body.');
+  });
 });

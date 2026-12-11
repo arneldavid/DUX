@@ -24,7 +24,7 @@ export interface MessageMap {
   'draft.get': { req: void; res: WriteDraft };
   'draft.save': { req: WriteDraft; res: void };
   'letter.generate': { req: { draft: WriteDraft; options: LetterOptions }; res: LetterResult };
-  'letter.refine': { req: { currentLetter: string; instruction: string; options: LetterOptions }; res: LetterResult };
+  'letter.refine': { req: { currentLetter: string; instruction: string; options: LetterOptions; includeSignOff?: boolean }; res: LetterResult };
   'letter.shortMessage': { req: { letterText: string; model: string }; res: LetterResult };
   'research.company': { req: { website: string; company: string; roleTitle: string; model: string; maxUses?: number }; res: CompanyResearchResult };
   'research.activePage': { req: { website: string; company: string; roleTitle: string; model: string; maxChars?: number }; res: CompanyResearchResult };

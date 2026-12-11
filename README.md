@@ -42,6 +42,8 @@ If your browser has no side panel support, DUX opens the same app as a toolbar p
 
 Open **Settings**, paste your Claude API key and press **Save and test**. The key is stored only in this browser (`chrome.storage.local`) and is only ever read by the background worker.
 
+DUX now shows a small first-run checklist at the top of the side panel until the key setup, resume text, and first snippets are done.
+
 ## Using capture (milestone 2)
 
 1. Open a job post: a LinkedIn job page, or any company or job-board page.
@@ -93,7 +95,8 @@ Notes:
 
 ### Full-page tracker
 - Open from side panel (**Open full tracker**).
-- Table columns for company, role, status, applied, follow-up, source, contact email, website, tags, notes.
+- Table columns for company, role, job description, status, applied, follow-up, source, contact email, website, tags, notes.
+- Clear grid borders, resizable columns, and minimum editor heights for long fields (job description and notes).
 - Filters (status, source, tag, applied date range).
 - Bulk actions: mark selected Applied, delete selected.
 - Export CSV / Import CSV.
@@ -109,7 +112,11 @@ Notes:
 - Shortcut **Alt+Shift+S** opens the snippet popup on the current page.
 - Use **Enable popup / Disable popup** in the Snippets tab to control automatic on-focus popup behavior.
 - The in-page popup is blocked on `linkedin.com` and on password fields.
-- The in-page popup shows snippet value previews and separate **Copy**/**Insert** actions.
+- The in-page popup shows snippet value previews, sticky category tabs, separate **Copy**/**Insert** actions, and per-copy button feedback.
+- Popup behavior now includes **Keep window open** and **Close** controls.
+- Snippet order in the popup follows your snippet order from the Snippets tab (drag or use up/down controls).
+- You can add custom snippet categories and choose which categories/snippets are visible in the popup.
+- Snippets tab uses one **Save** button for arrangement + popup/category visibility changes.
 
 ## Airtable sync (milestone 7)
 
@@ -119,6 +126,8 @@ Notes:
 4. Use **Save changes** (bottom of Settings) to persist profile/settings and sync when Airtable is enabled.
 5. Airtable card shows unsaved count and monthly API calls.
 6. AI and Airtable setup panels are collapsible to keep Settings uncluttered.
+
+Required Applications fields include **Job description** so this detail is stored and can be reloaded later.
 
 ## Developing
 

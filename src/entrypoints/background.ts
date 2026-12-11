@@ -13,7 +13,7 @@ import { normalizeCompanyOrigin, researchCompany, sameCompanySite, summarizeComp
 import { applyStatus, dashboard, dueFollowUps, fromCsv, makeApplicationFromDraft, toCsv } from '../features/tracker/service';
 import { canAutofillUrl, materializeStarterSnippets, reorderSnippets, sortSnippets } from '../features/snippets/service';
 import { airtableReloadAll, airtableSaveAll, airtableTestConnection } from '../services/airtable';
-import type { Application, Settings, Snippet } from '../storage/schema';
+import { SNIPPET_CATEGORIES, type Application, type Settings, type Snippet } from '../storage/schema';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
 export default defineBackground(() => {
@@ -160,10 +160,10 @@ export default defineBackground(() => {
       if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
       return generateLetter(claude, key, await profile.get(), draft, options);
     },
-    'letter.refine': async ({ currentLetter, instruction, options }) => {
+    'letter.refine': async ({ currentLetter, instruction, options, includeSignOff }) => {
       const key = (await secrets.get()).claudeApiKey;
       if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
-      return refineLetter(claude, key, await profile.get(), currentLetter, instruction, options);
+      return refineLetter(claude, key, await profile.get(), currentLetter, instruction, options, includeSignOff ?? true);
     },
     'letter.shortMessage': async ({ letterText, model }) => {
       const key = (await secrets.get()).claudeApiKey;
@@ -326,18 +326,35 @@ export default defineBackground(() => {
     'snippets.popupState': async ({ url }) => {
       const cfg = await settings.get();
       const allow = canAutofillUrl(url, cfg);
-      const list = sortSnippets(await snippets.list()).slice(0, 15).map((s) => ({
+      const allSnippets = sortSnippets(await snippets.list());
+      const custom = cfg.autofill.customCategories ?? [];
+      const allCategories = [
+        ...SNIPPET_CATEGORIES,
+        ...custom,
+        ...allSnippets.map((s) => s.category),
+      ].filter((c): c is string => !!c.trim());
+      const dedupedCategories = Array.from(new Set(allCategories));
+      const visibleCategories = cfg.autofill.popupCategories.length > 0
+        ? cfg.autofill.popupCategories.filter((c) => dedupedCategories.includes(c))
+        : dedupedCategories;
+      const allowedCategories = new Set(cfg.autofill.popupCategories);
+      const allowedSnippetIds = new Set(cfg.autofill.popupSnippetIds);
+      const byCategory = allSnippets.filter((s) => (cfg.autofill.popupCategories.length === 0 || allowedCategories.has(s.category)));
+      const byIds = byCategory.filter((s) => (cfg.autofill.popupSnippetIds.length === 0 || allowedSnippetIds.has(s.id)));
+      const list = (byIds.length > 0 || allSnippets.length === 0 ? byIds : byCategory.length > 0 ? byCategory : allSnippets)
+        .map((s) => ({
         id: s.id,
         label: s.label,
         icon: s.icon,
         value: s.value,
         category: s.category,
         sensitive: s.sensitive,
-      }));
+        }));
       return {
         allowed: allow.ok,
         reason: allow.reason ?? '',
         popupEnabled: cfg.autofill.enabled,
+        categories: ['All', ...visibleCategories],
         snippets: list,
       };
     },

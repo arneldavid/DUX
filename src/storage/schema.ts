@@ -55,7 +55,7 @@ export const SnippetSchema = z.object({
   label: z.string().min(1),
   icon: z.string().default('🔖'),
   value: z.string(),
-  category: z.enum(SNIPPET_CATEGORIES).default('Other'),
+  category: z.string().min(1).default('Other'),
   sensitive: z.boolean().default(false),
   pinned: z.boolean().default(false),
   order: z.number().default(0),
@@ -108,6 +108,9 @@ export const SettingsSchema = z.object({
       mode: z.enum(['icon', 'shortcut', 'off']).default('icon'),
       allowedSites: z.array(z.string()).default([]),
       blockedSites: z.array(z.string()).default(['linkedin.com']), // spec rule 1
+      customCategories: z.array(z.string()).default([]),
+      popupCategories: z.array(z.string()).default([]),
+      popupSnippetIds: z.array(z.string()).default([]),
     })
     .prefault({}),
   theme: z.enum(['system', 'light', 'dark']).default('system'),

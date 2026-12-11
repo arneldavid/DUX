@@ -98,9 +98,9 @@ export function dashboard(apps: Application[], today = new Date()): TrackerDashb
 const esc = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 
 export function toCsv(apps: Application[]): string {
-  const headers = ['id','company','roleTitle','status','jobUrl','source','location','workType','contactEmail','companyWebsite','appliedDate','followUpDate','notes','tags'];
+  const headers = ['id','company','roleTitle','jobDescription','status','jobUrl','source','location','workType','contactEmail','companyWebsite','appliedDate','followUpDate','notes','tags'];
   const rows = apps.map((a) => [
-    a.id, a.company, a.roleTitle, a.status, a.jobUrl, a.source, a.location, a.workType ?? '', a.contactEmail, a.companyWebsite,
+    a.id, a.company, a.roleTitle, a.jobDescription, a.status, a.jobUrl, a.source, a.location, a.workType ?? '', a.contactEmail, a.companyWebsite,
     a.appliedDate ?? '', a.followUpDate ?? '', a.notes, a.tags.join('|'),
   ]);
   return [headers.join(','), ...rows.map((r) => r.map((v) => esc(String(v ?? ''))).join(','))].join('\n');
@@ -137,6 +137,7 @@ export function fromCsv(csv: string): Partial<Application>[] {
       id: row.id || undefined,
       company: row.company || '',
       roleTitle: row.roleTitle || '',
+      jobDescription: row.jobDescription || '',
       status: (STATUSES as readonly string[]).includes(row.status ?? '') ? ((row.status ?? 'Saved') as Application['status']) : 'Saved',
       jobUrl: row.jobUrl || '',
       source: row.source || 'Other',

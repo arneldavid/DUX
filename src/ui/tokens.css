@@ -66,5 +66,87 @@ body {
 }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
+/* Consistent textbox visibility across tabs. */
+.dux-input-shell,
+input[class*='bg-field'],
+select[class*='bg-field'],
+textarea[class*='bg-field'] {
+  border: 1px solid var(--card-border);
+  background-color: var(--field);
+}
+
+input[class*='bg-field']::placeholder,
+textarea[class*='bg-field']::placeholder {
+  color: var(--text-muted);
+}
+
+input[class*='bg-field']:focus,
+select[class*='bg-field']:focus,
+textarea[class*='bg-field']:focus {
+  border-color: var(--primary);
+}
+
+/* Modern checkbox style across extension surfaces. */
+input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--card-border));
+  background: color-mix(in srgb, var(--field) 92%, var(--primary) 8%);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+input[type='checkbox']::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  transform: scale(0);
+  transition: transform 120ms ease;
+  clip-path: polygon(14% 44%, 0 59%, 40% 100%, 100% 15%, 84% 0, 39% 62%);
+  background: white;
+}
+
+input[type='checkbox']:checked {
+  background: linear-gradient(135deg, var(--primary), var(--secondary));
+  border-color: color-mix(in srgb, var(--primary) 70%, var(--secondary) 30%);
+}
+
+input[type='checkbox']:checked::before {
+  transform: scale(1);
+}
+
 @keyframes toast-in { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Modern scrollbars across extension surfaces. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--primary) 45%, transparent) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--primary) 40%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--secondary) 55%, transparent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}

@@ -11,6 +11,7 @@ export interface LetterOptions {
   effort: Effort;
   emphasis: string;
   maxChars?: number;
+  includeSignOff?: boolean;
 }
 
 export interface LetterUsage {

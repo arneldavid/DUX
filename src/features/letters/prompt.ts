@@ -41,6 +41,9 @@ export function buildSystemPrompt(profile: Profile, options: LetterOptions): str
 
 export function buildLetterUserPrompt(draft: WriteDraft, options: LetterOptions): string {
   const job = draft.job;
+  const companySummary = draft.includeCompanySummary
+    ? (draft.companySummary || draft.companyPage?.mainText || '(none)')
+    : '(excluded by user)';
   return [
     '<job>',
     `role_title: ${draft.jobForm.roleTitle || '(unknown)'}`,
@@ -55,8 +58,9 @@ export function buildLetterUserPrompt(draft: WriteDraft, options: LetterOptions)
     `profile_url: ${draft.recruiterForm.profileUrl || '(unknown)'}`,
     '</recruiter>',
     '<company>',
-    `website: ${draft.jobForm.companyWebsite || draft.job?.fields.companyLink?.value || '(unknown)'}`,
-    `summary: ${draft.companySummary || draft.companyPage?.mainText || '(none)'}`,
+    `website: ${draft.jobForm.companyWebsite || '(unknown)'}`,
+    `profile_url: ${draft.jobForm.companyProfileUrl || draft.job?.fields.companyLink?.value || '(unknown)'}`,
+    `summary: ${companySummary}`,
     '</company>',
     '<options>',
     `tone: ${options.tone}`,
@@ -88,7 +92,31 @@ export function buildShortMessagePrompt(letter: string): string {
   ].join('\n');
 }
 
-export function withLocalSignature(letter: string, profile: Profile): string {
+function stripTrailingSignOff(letter: string, profile: Profile): string {
+  const signOff = (profile.signOff || 'Kind regards').trim();
+  const fullName = profile.fullName.trim();
+  const email = profile.email.trim();
+  const phone = profile.phone.trim();
+  const lines = letter.trim().split(/\r?\n/).map((l) => l.trimEnd());
+  const normalized = (s: string) => s.toLowerCase();
+
+  const isSignoffLine = (line: string) => {
+    const n = normalized(line.trim());
+    return n === normalized(signOff)
+      || (fullName && n === normalized(fullName))
+      || (email && n === normalized(email))
+      || (phone && n === normalized(phone));
+  };
+
+  let end = lines.length;
+  while (end > 0 && lines[end - 1] && isSignoffLine(lines[end - 1] ?? '')) end -= 1;
+  while (end > 0 && !(lines[end - 1] ?? '').trim()) end -= 1;
+  return lines.slice(0, end).join('\n').trim();
+}
+
+export function withLocalSignature(letter: string, profile: Profile, includeSignOff = true): string {
+  const body = stripTrailingSignOff(letter, profile);
+  if (!includeSignOff) return body;
   const lines = [profile.signOff || 'Kind regards', profile.fullName || '', profile.email || '', profile.phone || ''].filter(Boolean);
-  return `${letter.trim()}\n\n${lines.join('\n')}`.trim();
+  return `${body}\n\n${lines.join('\n')}`.trim();
 }

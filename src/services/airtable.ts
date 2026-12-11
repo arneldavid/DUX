@@ -24,7 +24,7 @@ interface AirtableRecord {
 
 const APP_FIELDS = [
   'Company', 'Role', 'Status', 'Job URL', 'Source', 'Location', 'Work type', 'Salary',
-  'Recruiter', 'Recruiter profile', 'Contact email', 'Company website', 'Company summary',
+  'Recruiter', 'Recruiter profile', 'Contact email', 'Company website', 'Company summary', 'Job description',
   'Cover letter', 'Applied via', 'Applied date', 'Follow-up date', 'Notes', 'Q&A', 'Tags', 'Local ID',
 ] as const;
 
@@ -98,6 +98,7 @@ function appToFields(app: Application): Record<string, unknown> {
     'Contact email': app.contactEmail,
     'Company website': app.companyWebsite,
     'Company summary': app.companySummary,
+    'Job description': app.jobDescription,
     'Cover letter': app.coverLetter,
     'Applied via': app.appliedVia ?? '',
     'Applied date': app.appliedDate ?? '',
@@ -139,6 +140,7 @@ function appFromRecord(record: AirtableRecord): Partial<Application> {
     contactEmail: String(f['Contact email'] ?? ''),
     companyWebsite: String(f['Company website'] ?? ''),
     companySummary: String(f['Company summary'] ?? ''),
+    jobDescription: String(f['Job description'] ?? ''),
     coverLetter: String(f['Cover letter'] ?? ''),
     appliedVia: (f['Applied via'] ? String(f['Applied via']) : undefined) as Application['appliedVia'],
     appliedDate: f['Applied date'] ? String(f['Applied date']) : undefined,
@@ -159,7 +161,7 @@ function snippetFromRecord(record: AirtableRecord): Partial<Snippet> {
     id: String(f['Local ID'] ?? crypto.randomUUID()),
     label: String(f.Label ?? ''),
     value: String(f.Value ?? ''),
-    category: String(f.Category ?? 'Other') as Snippet['category'],
+    category: String(f.Category ?? 'Other'),
     sensitive: Boolean(f.Sensitive ?? false),
     order: Number(f.Order ?? 0),
     useCount: Number(f['Use count'] ?? 0),

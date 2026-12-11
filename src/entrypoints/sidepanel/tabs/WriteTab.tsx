@@ -1,18 +1,57 @@
 ﻿import { useEffect, useRef, useState } from 'react';
-import { Building2, Copy, Crosshair, RefreshCw, RotateCcw, Sparkles, UserRound } from 'lucide-react';
+import { Copy, Crosshair, RefreshCw, RotateCcw, Sparkles, UserRound } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
 import { requestSiteAccess } from '../siteAccess';
-import { captureHint, contactKind } from '../../../features/capture/pageInfo';
+import { captureHint } from '../../../features/capture/pageInfo';
 import { WriteDraftSchema, type WriteDraft } from '../../../features/capture/draft';
 import type { CaptureKind } from '../../../features/capture/types';
 import { MODELS } from '../../../shared/constants';
-import { Button, Card, useToast } from '../../../ui/components';
+import { Button, Card, Toggle, useToast } from '../../../ui/components';
 import type { PageInfo } from '../usePageInfo';
 import { FieldRow, TextPreview, Warnings } from './CapturePreview';
 
 const WORK_OPTIONS = ['', 'Remote', 'Hybrid', 'On-site'] as const;
 const EMPTY: WriteDraft = WriteDraftSchema.parse({});
+
+function escRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function enforceRevisionInstruction(text: string, instruction: string, draft: WriteDraft): string {
+  const note = instruction.toLowerCase().replace(/[’']/g, "'");
+  let out = text;
+
+  const dropCompany = /(do not|don't|dont|without|remove|omit)\s+.*(company|company name|employer)/.test(note);
+  const dropLocation = /(do not|don't|dont|without|remove|omit)\s+.*(location|city|country|region)/.test(note);
+
+  if (dropCompany && draft.jobForm.company.trim()) {
+    const company = draft.jobForm.company.trim();
+    out = out
+      .replace(new RegExp(`\\b${escRegExp(company)}\\b`, 'gi'), '')
+      .replace(new RegExp(`\\bat\\s+${escRegExp(company)}\\b`, 'gi'), '')
+      .replace(new RegExp(`\\bfor\\s+${escRegExp(company)}\\b`, 'gi'), '')
+      .replace(/\s{2,}/g, ' ');
+  }
+  if (dropLocation && draft.jobForm.location.trim()) {
+    const location = draft.jobForm.location.trim();
+    out = out.replace(new RegExp(`\\b${escRegExp(location)}\\b`, 'gi'), '');
+    for (const token of location.split(',').map((t) => t.trim()).filter((t) => t.length >= 3)) {
+      out = out.replace(new RegExp(`\\b${escRegExp(token)}\\b`, 'gi'), '');
+    }
+    out = out
+      .replace(/\(\s*[,;:-]?\s*\)/g, '')
+      .replace(/\bin\s*[,;:-]?\s*(?=[).,]|$)/gi, '')
+      .replace(/\s{2,}/g, ' ');
+  }
+
+  return out
+    .replace(/\s+,/g, ',')
+    .replace(/\s+\./g, '.')
+    .replace(/[ ]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 
 export function WriteTab({ page }: { page: PageInfo | null }) {
   const toast = useToast();
@@ -83,6 +122,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             location: f.location?.value ?? '',
             workType: (f.workType?.value ?? '') as WriteDraft['jobForm']['workType'],
             companyWebsite: f.companyWebsite?.value || page?.companyWebsite || '',
+            companyProfileUrl: f.companyLink?.value || '',
           },
           recruiterForm: {
             name: f.recruiterName?.value || draft.recruiterForm.name,
@@ -90,18 +130,6 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             profileUrl: f.recruiterProfileUrl?.value || draft.recruiterForm.profileUrl,
           },
           companySummary: draft.companySummary || layoutSummary || autoSummary,
-        });
-      } else if (kind === 'company') {
-        const f = res.fields;
-        // Fill the job card's company details only where they are still empty, so edits are never overwritten.
-        update({
-          ...draft,
-          companyPage: res,
-          jobForm: {
-            ...draft.jobForm,
-            company: draft.jobForm.company || f.name?.value || '',
-            companyWebsite: draft.jobForm.companyWebsite || f.website?.value || '',
-          },
         });
       } else {
         const f = res.fields;
@@ -165,20 +193,33 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   }
 
   async function refine(action: string) {
-    const base = displayLetter || draft.letterText;
-    if (!base.trim()) {
+    if (!(displayLetter || draft.letterText).trim()) {
       toast('Generate a letter first.', 'error');
       return;
     }
     setLetterBusy('refine');
     try {
-      const res = await send('letter.refine', { currentLetter: base, instruction: action, options: draft.letterOptions });
-      streamIn(res.text, () => {
+      const mergedInstruction = [draft.letterOptions.emphasis, action].filter(Boolean).join('\n');
+      const regenerated = await send('letter.generate', {
+        draft: {
+          ...draft,
+          letterOptions: {
+            ...draft.letterOptions,
+            emphasis: mergedInstruction,
+          },
+        },
+        options: {
+          ...draft.letterOptions,
+          emphasis: mergedInstruction,
+        },
+      });
+      const cleaned = enforceRevisionInstruction(regenerated.text, action, draft);
+      streamIn(cleaned, () => {
         update({
           ...draft,
-          letterText: res.text,
-          letterUsage: res.usage,
-          letterVersions: [...draft.letterVersions, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, action } }],
+          letterText: cleaned,
+          letterUsage: regenerated.usage,
+          letterVersions: [...draft.letterVersions, { text: cleaned, model: regenerated.model, createdAt: regenerated.createdAt, settings: { ...draft.letterOptions, action } }],
         });
       });
     } catch (e) {
@@ -236,9 +277,8 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   }
 
   const jobHint = page ? captureHint(page.pageType, 'job') : 'Checking this page…';
-  const contact = page ? contactKind(page.pageType) : 'recruiter';
-  const recHint = page ? captureHint(page.pageType, contact) : 'Checking this page…';
-  const { job, recruiter, companyPage, jobForm, recruiterForm } = draft;
+  const recHint = page ? captureHint(page.pageType, 'recruiter') : 'Checking this page…';
+  const { job, recruiter, jobForm, recruiterForm } = draft;
   const onCompanySite = !!(page?.url && draft.jobForm.companyWebsite && sameCompanySite(page.url, draft.jobForm.companyWebsite));
   if (!loaded) return <div className="mt-4 h-24 animate-pulse rounded-2xl bg-neutral" aria-label="Loading" />;
 
@@ -249,7 +289,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           <Button onClick={() => capture('job')} disabled={!!jobHint || busy !== null} icon={job ? <RefreshCw size={18} /> : <Crosshair size={18} />}>
             {busy === 'job' ? 'Capturing…' : job ? 'Recapture' : 'Capture job'}
           </Button>
-          {(job || recruiter || companyPage) && (
+          {(job || recruiter) && (
             <Button variant="ghost" icon={<RotateCcw size={18} />} onClick={() => { update(EMPTY); setError(null); toast('Started a new application.'); }}>
               New application
             </Button>
@@ -285,6 +325,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
               </select>
             </div>
             <FieldRow label="Company website" value={jobForm.companyWebsite} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyWebsite: v } })} />
+            <FieldRow label="Company profile" value={jobForm.companyProfileUrl} source={job.fields.companyLink?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyProfileUrl: v } })} />
             <TextPreview capture={job} />
           </div>
         )}
@@ -292,47 +333,36 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
 
       <Card title="2. Extra details (optional)">
         <p className="mb-3 text-xs text-muted">
-          You do not need this step for basics. Job capture already fills most details. Use this only to add missing recruiter or company details.
+          Optional recruiter enrichment. Use this only when you want to capture recruiter name/title/profile.
         </p>
-
-        {(job?.fields.company?.value || job?.fields.companyLink?.value || job?.fields.recruiterName?.value || job?.fields.recruiterProfileUrl?.value) && (
-          <div className="mb-3 flex flex-col gap-1 rounded-xl bg-neutral p-3 text-xs">
-            <p className="font-medium text-muted">Found on this job post</p>
-            {job?.fields.company?.value && <p>Company: {job.fields.company.value}</p>}
-            {job?.fields.companyLink?.value && <p>Company profile: {job.fields.companyLink.value}</p>}
-            {job?.fields.recruiterName?.value && <p>Recruiter: {job.fields.recruiterName.value}</p>}
-            {job?.fields.recruiterProfileUrl?.value && <p>Recruiter profile: {job.fields.recruiterProfileUrl.value}</p>}
-          </div>
-        )}
         <Button
           variant="secondary"
-          onClick={() => capture(contact)}
+          onClick={() => capture('recruiter')}
           disabled={!!recHint || busy !== null}
-          icon={contact === 'company' ? <Building2 size={18} /> : <UserRound size={18} />}
+          icon={<UserRound size={18} />}
         >
-          {busy === contact ? 'Capturing…' : contact === 'company' ? 'Capture company details' : 'Capture recruiter details'}
+          {busy === 'recruiter' ? 'Capturing…' : 'Capture recruiter details'}
         </Button>
         {recHint && <p className="mt-2 text-xs text-muted">{recHint}</p>}
-
-        {companyPage && (
-          <div className="mt-4 flex flex-col gap-2 rounded-xl bg-neutral p-3">
-            <p className="text-sm font-semibold">{companyPage.fields.name?.value || 'Company page captured'}</p>
-            {companyPage.fields.tagline?.value && <p className="text-xs">{companyPage.fields.tagline.value}</p>}
-            {companyPage.fields.details?.value && <p className="text-xs text-muted">{companyPage.fields.details.value}</p>}
-            <p className="text-xs text-muted">
-              {companyPage.fields.website?.value
-                ? `Website ${companyPage.fields.website.value} was added to the job card if it was empty.`
-                : 'No website was found on this page. Add it in the job card above if you want it.'}
-            </p>
-            <TextPreview capture={companyPage} />
-          </div>
-        )}
 
         <div className="mt-4 flex flex-col gap-3">
           <p className="text-xs font-medium text-muted">Recruiter details</p>
           <FieldRow label="Name" value={recruiterForm.name} source={recruiter?.fields.name?.source} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, name: v } })} />
           <FieldRow label="Title" value={recruiterForm.title} source={recruiter?.fields.headline?.source} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, title: v } })} />
           <FieldRow label="Profile URL" value={recruiterForm.profileUrl} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, profileUrl: v } })} />
+          <div className="flex justify-start">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                const url = recruiterForm.profileUrl.trim();
+                if (!url) { toast('No recruiter profile URL yet.', 'error'); return; }
+                void chrome.tabs.create({ url: /^https?:\/\//i.test(url) ? url : `https://${url}` });
+              }}
+              disabled={!recruiterForm.profileUrl.trim()}
+            >
+              Go to recruiter profile
+            </Button>
+          </div>
           {recruiter?.fields.currentCompany?.value && (
             <p className="text-xs text-muted">Current company: {recruiter.fields.currentCompany.value}</p>
           )}
@@ -371,6 +401,19 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             className="w-full rounded-xl bg-field px-3 py-2 text-sm"
             placeholder="Summary appears here after research. You can edit it before generating the letter."
           />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="flex w-full items-center justify-between gap-2">
+              <Button variant="ghost" onClick={() => update({ ...draft, companySummary: '' })} disabled={!draft.companySummary.trim()}>Clear summary</Button>
+              <div className="inline-flex items-center gap-2 text-xs text-muted">
+              <Toggle
+                checked={draft.includeCompanySummary}
+                onChange={(v) => update({ ...draft, includeCompanySummary: v })}
+                label="Include company summary in prompt"
+              />
+              <span>Include company summary in prompt</span>
+              </div>
+            </div>
+          </div>
         </div>
       </Card>
 
@@ -465,37 +508,54 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           {(displayLetter.trim() ? displayLetter.trim().split(/\s+/).length : 0).toLocaleString()} words
           {draft.letterUsage && ` · Input ${draft.letterUsage.inputTokens.toLocaleString()} · Output ${draft.letterUsage.outputTokens.toLocaleString()} · ~${draft.letterUsage.estimatedCostUsd.toFixed(4)} USD`}
         </p>
-        <div className="mt-3">
+        <div className="mt-3 flex items-center justify-between gap-2">
           <Button onClick={() => void copyText(displayLetter)} disabled={!displayLetter.trim()} icon={<Copy size={18} />}>Copy</Button>
+          <div className="inline-flex items-center gap-2 text-xs text-muted">
+            <span>Include sign-off</span>
+            <Toggle
+              checked={draft.includeSignOff}
+              onChange={(v) => update({ ...draft, includeSignOff: v })}
+              label="Include sign-off"
+            />
+          </div>
         </div>
         <div className="mt-3">
           <label htmlFor="revision" className="mb-1 block text-xs font-medium text-muted">Revision request (optional)</label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
+          <div className="flex flex-col gap-2">
+            <textarea
               id="revision"
+              rows={3}
               value={revisionInstruction}
               onChange={(e) => setRevisionInstruction(e.target.value)}
-              className="h-10 flex-1 rounded-xl border border-[var(--card-border)] bg-field px-3 text-sm placeholder:text-muted/80"
+              className="w-full rounded-xl bg-field px-3 py-2 text-sm"
               placeholder="Example: Rewrite this in a warmer tone and make paragraph 2 more specific."
             />
-            <Button
-              variant="secondary"
-              onClick={() => {
-                const text = revisionInstruction.trim();
-                if (!text) return;
-                void refine(text);
-                setRevisionInstruction('');
-              }}
-              disabled={letterBusy !== null || !displayLetter.trim() || !revisionInstruction.trim()}
-            >
-              {letterBusy === 'refine' ? 'Applying…' : 'Apply revision'}
-            </Button>
+            <div className="flex justify-center">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const text = revisionInstruction.trim();
+                  if (!text) return;
+                  void refine(text);
+                  setRevisionInstruction('');
+                }}
+                disabled={letterBusy !== null || !displayLetter.trim() || !revisionInstruction.trim()}
+              >
+                {letterBusy === 'refine' ? 'Applying…' : 'Apply revision'}
+              </Button>
+            </div>
           </div>
         </div>
         <div className="mt-3 border-t border-[var(--card-border)] pt-3">
-          <Button variant="secondary" onClick={() => void saveToTracker()} disabled={!draft.jobForm.company.trim() || !draft.jobForm.roleTitle.trim()}>
-            Save to tracker
-          </Button>
+          <div className="flex justify-center">
+            <Button
+              className="bg-gradient-to-r from-tertiary to-secondary text-white hover:brightness-110"
+              onClick={() => void saveToTracker()}
+              disabled={!draft.jobForm.company.trim() || !draft.jobForm.roleTitle.trim()}
+            >
+              Save to tracker
+            </Button>
+          </div>
         </div>
       </Card>
     </div>
