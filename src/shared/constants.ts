@@ -1,4 +1,4 @@
-/** Single home for model IDs, prices, limits and storage keys (spec section 17). */
+﻿/** Single home for model IDs, prices, limits and storage keys (spec section 17). */
 
 export const CLAUDE_API_URL = 'https://api.anthropic.com/v1/messages';
 // Spec value. Docs (platform.claude.com/docs/en/api/versioning) list 2026-10-21 as newest and
@@ -25,8 +25,13 @@ export const STORAGE_KEYS = {
   profile: 'dux:profile',
   applications: 'dux:applications',
   snippets: 'dux:snippets',
+  writeDraft: 'dux:write-draft',
 } as const;
+
+export const CAPTURE_MAX_CHARS_DEFAULT = 12_000;
 
 export const CURRENT_SCHEMA_VERSION = 1;
 
 export const HTTP = { timeoutMs: 30_000, maxRetries: 3, baseDelayMs: 800 } as const;
+
+

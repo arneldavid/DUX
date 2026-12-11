@@ -1,4 +1,6 @@
 ﻿import type { Profile, Settings } from '../storage/schema';
+import type { WriteDraft } from '../features/capture/draft';
+import type { CaptureKind, CaptureResult, PageType } from '../features/capture/types';
 
 /** Every message between UI and background is defined here (spec section 4). Add a feature = add types. */
 export interface MessageMap {
@@ -12,7 +14,11 @@ export interface MessageMap {
   /** Tests a typed key if given, otherwise the saved key. */
   'claude.testKey': { req: { apiKey?: string } | void; res: void };
   /** The tab the user is looking at (needs the tabs permission). */
-  'tab.active': { req: void; res: { url: string; domain: string } };
+  'tab.active': { req: void; res: { url: string; domain: string; pageType: PageType; companyWebsite: string } };
+  /** Reads the active tab. Only sent when the user presses a capture button. */
+  'capture.run': { req: { kind: CaptureKind }; res: CaptureResult };
+  'draft.get': { req: void; res: WriteDraft };
+  'draft.save': { req: WriteDraft; res: void };
   'panel.mode': { req: void; res: { sidePanel: boolean } };
 }
 export type MessageType = keyof MessageMap;
@@ -20,4 +26,6 @@ export type Req<T extends MessageType> = MessageMap[T]['req'];
 export type Res<T extends MessageType> = MessageMap[T]['res'];
 
 export type Envelope<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
+
+
 

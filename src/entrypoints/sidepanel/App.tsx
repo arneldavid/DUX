@@ -3,6 +3,8 @@ import { Moon, PenLine, ClipboardList, MessageSquareText, Settings as SettingsIc
 import { send } from '../../messaging/client';
 import type { Settings } from '../../storage/schema';
 import { IconButton, Tag, ToastProvider } from '../../ui/components';
+import { PAGE_TYPE_LABEL } from '../../features/capture/pageInfo';
+import { usePageInfo } from './usePageInfo';
 import { WriteTab } from './tabs/WriteTab';
 import { TrackerTab } from './tabs/TrackerTab';
 import { SnippetsTab } from './tabs/SnippetsTab';
@@ -19,20 +21,12 @@ type TabId = (typeof TABS)[number]['id'];
 export function App() {
   const [tab, setTab] = useState<TabId>('write');
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [domain, setDomain] = useState('');
   const [popupMode, setPopupMode] = useState(false);
+  const page = usePageInfo();
 
   useEffect(() => {
     void send('settings.get').then(setSettings).catch(() => {});
     void send('panel.mode').then((m) => setPopupMode(!m.sidePanel)).catch(() => {});
-    const refresh = () => void send('tab.active').then((t) => setDomain(t.domain)).catch(() => {});
-    refresh();
-    chrome.tabs.onActivated.addListener(refresh);
-    chrome.tabs.onUpdated.addListener(refresh);
-    return () => {
-      chrome.tabs.onActivated.removeListener(refresh);
-      chrome.tabs.onUpdated.removeListener(refresh);
-    };
   }, []);
 
   useEffect(() => {
@@ -50,7 +44,12 @@ export function App() {
         <header className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
           <div className="min-w-0">
             <h1 className="bg-gradient-to-r from-primary to-secondary bg-clip-text text-2xl font-bold text-transparent">DUX</h1>
-            {domain && <Tag tone="grey">{domain}</Tag>}
+            {page?.domain && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Tag tone="grey">{page.domain}</Tag>
+                <Tag tone={page.pageType === 'unsupported' || page.pageType === 'linkedin-other' ? 'accent' : 'primary'}>{PAGE_TYPE_LABEL[page.pageType]}</Tag>
+              </div>
+            )}
           </div>
           <IconButton label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
             {dark ? <Sun size={20} strokeWidth={1.75} /> : <Moon size={20} strokeWidth={1.75} />}
@@ -58,7 +57,7 @@ export function App() {
         </header>
 
         <main className="flex-1 overflow-y-auto px-4 pb-4">
-          {tab === 'write' && <WriteTab />}
+          {tab === 'write' && <WriteTab page={page} />}
           {tab === 'tracker' && <TrackerTab />}
           {tab === 'snippets' && <SnippetsTab />}
           {tab === 'settings' && <SettingsTab settings={settings} onSettings={setSettings} />}
@@ -83,4 +82,5 @@ export function App() {
     </ToastProvider>
   );
 }
+
 

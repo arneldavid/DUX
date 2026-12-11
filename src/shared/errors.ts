@@ -1,4 +1,4 @@
-/** Errors the UI can show as-is: short, friendly, with a machine-readable code. */
+﻿/** Errors the UI can show as-is: short, friendly, with a machine-readable code. */
 export type ErrorCode =
   | 'no_api_key'
   | 'invalid_api_key'
@@ -8,6 +8,8 @@ export type ErrorCode =
   | 'timeout'
   | 'cors_blocked'
   | 'bad_request'
+  | 'cannot_capture'
+  | 'no_access'
   | 'storage'
   | 'unknown';
 
@@ -25,3 +27,4 @@ export function toDuxError(e: unknown): DuxError {
   if (e instanceof DuxError) return e;
   return new DuxError('unknown', 'Something went wrong. Please try again.');
 }
+

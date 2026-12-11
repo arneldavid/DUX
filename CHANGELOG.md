@@ -1,5 +1,16 @@
 ﻿# Changelog
 
+## 2026-12-11 - Milestone 2: Capture
+
+### Added
+- Capture service: the side panel asks the background to capture the active tab; a script is injected only after the click, reads the page, and exits.
+- Site adapters in one registry: LinkedIn job post, LinkedIn profile (recruiter) and a generic adapter (schema.org JobPosting data, then Readability, then main/body text).
+- Text cleaning: collapses whitespace, removes navigation and cookie lines and duplicates, trims to 12,000 characters with a notice.
+- Page detection with editable URL rules; the header shows the page type. Capture buttons are disabled with a one-line hint when they don't apply.
+- Warnings for missing or very short descriptions, closed jobs and trimmed pages.
+- Write tab: Job post card and Recruiter card with editable fields that show where each value came from, collapsible text preview, Recapture and New application. Work in progress is saved and restored.
+- Safety: job capture never runs on non-job LinkedIn pages or profiles, and recruiter capture never runs off a profile.
+- Tests with synthetic sample pages (jsdom): LinkedIn job, changed layout, profile, JobPosting data, article with closed notice, long pages, LinkedIn safety rules.
 ## 2026-12-11 - Milestone 1: Skeleton
 
 ### Added
@@ -16,3 +27,4 @@
 
 ### Fixed
 - TypeScript 7 no longer loads `@types/*` automatically; `tsconfig.json` now lists them and sets the JSX mode.
+

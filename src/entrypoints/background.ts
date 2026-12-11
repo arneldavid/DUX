@@ -2,7 +2,11 @@
 import { listen, type Handlers } from '../messaging/router';
 import { chromeKv } from '../storage/kv';
 import { localProfile, localSecrets, localSettings } from '../storage/repositories/local';
+import { STORAGE_KEYS } from '../shared/constants';
+import { readVersioned, writeVersioned } from '../storage/versioned';
+import { WriteDraftSchema } from '../features/capture/draft';
 import { DuxError } from '../shared/errors';
+import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../features/capture/service';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
 export default defineBackground(() => {
@@ -28,12 +32,12 @@ export default defineBackground(() => {
       await claude.testKey(key);
     },
     'tab.active': async () => {
-      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-      const url = tab?.url ?? '';
-      let domain = '';
-      try { domain = new URL(url).hostname.replace(/^www\./, ''); } catch { /* not a normal web page */ }
-      return { url, domain };
+      const { url, domain, pageType } = await activeTabInfo();
+      return { url, domain, pageType, companyWebsite: guessCompanyWebsite(url) };
     },
+    'capture.run': ({ kind }) => captureActiveTab(kind),
+    'draft.get': () => readVersioned(chromeKv, STORAGE_KEYS.writeDraft, WriteDraftSchema, WriteDraftSchema.parse({})),
+    'draft.save': async (d) => void (await writeVersioned(chromeKv, STORAGE_KEYS.writeDraft, WriteDraftSchema, d)),
     'panel.mode': () => ({ sidePanel: hasSidePanel }),
   };
   listen(handlers);
@@ -54,4 +58,6 @@ export default defineBackground(() => {
     }
   });
 });
+
+
 

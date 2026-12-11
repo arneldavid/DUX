@@ -2,11 +2,12 @@
 
 A personal Chrome and Brave extension that helps you apply for jobs faster and better:
 
+- **Capture** a job post or recruiter profile with one click (available now).
 - **Write** honest, tailored cover letters with Claude (coming in milestone 3).
 - **Track** every application in one place, locally and optionally in your own Airtable base (milestones 5 and 7).
 - **Snippets**: saved text you can copy or insert into any web form (milestone 6).
 
-> **Status: milestone 1 of 8 (skeleton).** The side panel, navigation, settings and Claude API key test work. Capture, letters, tracker and snippets are placeholders for now. See [CHANGELOG.md](CHANGELOG.md).
+> **Status: milestone 2 of 8 (capture).** The side panel, settings, Claude key test and page capture (LinkedIn job, LinkedIn profile, any other job page) work. Letters, tracker and snippets are placeholders for now. See [CHANGELOG.md](CHANGELOG.md).
 
 The full product spec is in [SPEC.md](SPEC.md). Design choices that differ from the spec are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -41,6 +42,20 @@ If your browser has no side panel support, DUX opens the same app as a toolbar p
 
 Open **Settings**, paste your Claude API key and press **Save and test**. The key is stored only in this browser (`chrome.storage.local`) and is only ever read by the background worker.
 
+## Using capture (milestone 2)
+
+1. Open a job post: a LinkedIn job page, or any company or job-board page.
+2. Open DUX and go to **Write**. The header shows the detected page type (for example *LinkedIn job post*).
+3. Press **Capture job**. DUX reads only the page you are on, and only when you press the button. Check and edit the role, company, location and work type. The small grey note under each label shows where the value came from (*from the page*, *from page data*, *best guess* or *not found*).
+4. On a recruiter's LinkedIn profile, press **Capture recruiter** (open the profile yourself first).
+
+Good to know:
+
+- **Capture needs your click on DUX.** Browsers only let an extension read a page after you click the DUX toolbar icon (or press Alt+Shift+D) on that tab. If you open a job in a new tab, click the DUX icon once on it, then press Capture. If DUX says it can't read the page, that is why.
+- Capture is disabled, with a hint, on browser pages, the Web Store, PDFs and LinkedIn pages that are not a job or a profile.
+- Your edits are kept while you switch tabs or close the panel. **New application** clears them.
+- If LinkedIn changes its layout and a field shows *not found*, fill it in by hand; the main text is still captured. Selector editing in Settings comes in a later milestone.
+
 ## Developing
 
 | Command | What it does |
@@ -58,7 +73,8 @@ Layered, so features can be added without rewiring the app (SPEC section 4):
 
 ```
 src/
-  entrypoints/   background.ts (service worker), sidepanel/ (React app)
+  entrypoints/   background.ts (service worker), sidepanel/ (React app), capture.ts (injected on click)
+  features/      capture/ (adapters, cleaning, page detection, config), more to come
   messaging/     one typed message bus: types.ts, client.ts (UI), router.ts (background)
   services/      http.ts (timeout + retry), claude.ts (Claude client)
   storage/       schema.ts (Zod), migrations.ts, repositories/ (interfaces + local)
@@ -81,3 +97,4 @@ LinkedIn's User Agreement prohibits extensions that scrape or automate activity 
 ## License
 
 MIT (the LICENSE file is added before the repository is made public).
+
