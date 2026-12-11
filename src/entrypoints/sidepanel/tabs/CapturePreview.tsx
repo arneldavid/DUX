@@ -5,6 +5,7 @@ import { Tag } from '../../../ui/components';
 
 const SOURCE_LABEL: Record<FieldSource, string> = {
   selector: 'from the page',
+  layout: 'from the page layout',
   structured: 'from page data',
   fallback: 'best guess',
   ai: 'AI',
@@ -69,3 +70,4 @@ export function Warnings({ items }: { items: string[] }) {
     </ul>
   );
 }
+

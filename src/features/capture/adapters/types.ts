@@ -4,7 +4,7 @@ import type { CaptureKind, CapturedField, FieldSource, PageType } from '../types
 /** What an adapter hands back before the shared pipeline cleans and validates it. */
 export interface AdapterOutput {
   mainText: string;
-  mainTextSource: 'selector' | 'structured' | 'fallback';
+  mainTextSource: 'selector' | 'layout' | 'structured' | 'fallback';
   fields: Record<string, CapturedField>;
 }
 
@@ -18,3 +18,4 @@ export interface SiteAdapter {
 
 export const field = (value: string | undefined, source: FieldSource): CapturedField =>
   value ? { value, source } : { value: '', source: 'none' };
+

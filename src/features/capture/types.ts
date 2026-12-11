@@ -8,7 +8,7 @@ export type PageType = (typeof PAGE_TYPES)[number];
 export type CaptureKind = 'job' | 'recruiter';
 
 /** Where a captured value came from, shown in the preview so broken selectors are easy to spot (spec section 7). */
-export const FIELD_SOURCES = ['selector', 'structured', 'fallback', 'ai', 'none'] as const;
+export const FIELD_SOURCES = ['selector', 'layout', 'structured', 'fallback', 'ai', 'none'] as const;
 export type FieldSource = (typeof FIELD_SOURCES)[number];
 
 export const CapturedFieldSchema = z.object({ value: z.string(), source: z.enum(FIELD_SOURCES) });
@@ -20,7 +20,7 @@ export const CaptureResultSchema = z.object({
   url: z.string(),
   pageTitle: z.string(),
   mainText: z.string(),
-  mainTextSource: z.enum(['selector', 'structured', 'fallback']),
+  mainTextSource: z.enum(['selector', 'layout', 'structured', 'fallback']),
   truncated: z.boolean(),
   links: z.array(z.object({ href: z.string(), text: z.string() })).max(100),
   /** Adapter-specific fields: roleTitle, company, location, workType, name, headline, ... */
@@ -34,3 +34,4 @@ export type CaptureResult = z.infer<typeof CaptureResultSchema>;
 export type ScriptOutput = { ok: true; result: unknown } | { ok: false; error: string };
 
 export { WORK_TYPES };
+

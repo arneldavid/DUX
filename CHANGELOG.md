@@ -29,3 +29,4 @@
 - TypeScript 7 no longer loads `@types/*` automatically; `tsconfig.json` now lists them and sets the JSX mode.
 
 
+

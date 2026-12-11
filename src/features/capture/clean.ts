@@ -7,6 +7,7 @@ const NOISE_LINES: RegExp[] = [
   /^(manage|customi[sz]e) (cookie|cookies|preferences|settings)$/i,
   /^we use cookies\b.{0,140}$/i,
   /^skip to (main )?content$/i,
+  /^(…|\.\.\.)?\s*(see |show )?(more|less)$/i,
   /^(menu|home|search|sign in|log in|login|sign up|join now|share|save|apply|report this job)$/i,
 ];
 
@@ -39,3 +40,4 @@ export function cleanText(raw: string, maxChars: number): CleanResult {
   const lastBreak = cut.lastIndexOf('\n');
   return { text: (lastBreak > maxChars * 0.8 ? cut.slice(0, lastBreak) : cut).trimEnd(), truncated: true };
 }
+

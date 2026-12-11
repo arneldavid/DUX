@@ -1,8 +1,12 @@
 ﻿import { firstMatch, firstText, normalizeWorkType, readJobPosting, textOf } from '../dom';
+import { readLinkedinLayout } from '../linkedinLayout';
 import { field, type SiteAdapter } from './types';
 import { readMainText } from './readable';
 
-/** LinkedIn job post. Reads only the page already open; selectors come from config (spec sections 3 and 7). */
+/**
+ * LinkedIn job post. Reads only the page already open (spec sections 3 and 7).
+ * Per field: configured selectors, then the page-layout reader, then schema.org data, then "not found".
+ */
 export const linkedinJobAdapter: SiteAdapter = {
   id: 'linkedin-job',
   pageType: 'linkedin-job',
@@ -10,21 +14,37 @@ export const linkedinJobAdapter: SiteAdapter = {
   extract(doc, url, config) {
     const sel = config.adapters['linkedin-job']?.selectors ?? {};
     const job = readJobPosting(doc);
+    const layout = readLinkedinLayout(doc, url);
 
     const descEl = firstMatch(doc, sel.description);
     const descText = descEl ? textOf(descEl).trim() : '';
     const fromSelector = descText.length > 100;
-    const fromStructured = !fromSelector && !!job?.description && job.description.length > 100;
-    const mainText = fromSelector ? descText : fromStructured ? (job!.description as string) : readMainText(doc);
-    const mainTextSource = fromSelector ? 'selector' : fromStructured ? 'structured' : 'fallback';
+    const fromLayout = !fromSelector && (layout?.description.length ?? 0) > 100;
+    const fromStructured = !fromSelector && !fromLayout && (job?.description?.length ?? 0) > 100;
+    const mainText = fromSelector ? descText : fromLayout ? layout!.description : fromStructured ? job!.description! : readMainText(doc);
+    const mainTextSource = fromSelector ? 'selector' : fromLayout ? 'layout' : fromStructured ? 'structured' : 'fallback';
 
-    const pick = (selectors: string[] | undefined, structured?: string) => {
+    const pick = (selectors: string[] | undefined, fromLayoutValue?: string, structured?: string) => {
       const v = firstText(doc, selectors);
-      return v ? field(v, 'selector') : field(structured, 'structured');
+      if (v) return field(v, 'selector');
+      if (fromLayoutValue) return field(fromLayoutValue, 'layout');
+      return field(structured, 'structured');
     };
 
-    const wtText = normalizeWorkType(firstText(doc, sel.workType));
-    const wtJob = normalizeWorkType(job?.workType);
+    // Last resort for the title only, after selectors, layout and page data have all come up empty.
+    const pickRole = () => {
+      const f = pick(sel.roleTitle, layout?.roleTitle, job?.title);
+      if (f.value) return f;
+      const h1 = doc.querySelector('h1');
+      return field(h1 ? textOf(h1).replace(/\s+/g, ' ').trim() : '', 'fallback');
+    };
+
+    const wtSel = normalizeWorkType(firstText(doc, sel.workType));
+    const wt = wtSel
+      ? field(wtSel, 'selector')
+      : layout?.workType
+        ? field(layout.workType, 'layout')
+        : field(normalizeWorkType(job?.workType), 'structured');
 
     let companyLink = '';
     const href = firstMatch(doc, sel.companyLink)?.getAttribute('href');
@@ -36,12 +56,13 @@ export const linkedinJobAdapter: SiteAdapter = {
       mainText,
       mainTextSource,
       fields: {
-        roleTitle: pick(sel.roleTitle, job?.title),
-        company: pick(sel.company, job?.company),
-        location: pick(sel.location, job?.location),
-        workType: wtText ? field(wtText, 'selector') : field(wtJob, 'structured'),
-        companyLink: field(companyLink, 'selector'),
+        roleTitle: pickRole(),
+        company: pick(sel.company, layout?.company, job?.company),
+        location: pick(sel.location, layout?.location, job?.location),
+        workType: wt,
+        companyLink: companyLink ? field(companyLink, 'selector') : field(layout?.companyLink, 'layout'),
       },
     };
   },
 };
+

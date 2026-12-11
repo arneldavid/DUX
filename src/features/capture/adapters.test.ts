@@ -39,6 +39,25 @@ describe('LinkedIn job adapter', () => {
   });
 });
 
+describe('LinkedIn job adapter, newer layout with generated class names', () => {
+  const r = runCapture(load('linkedin-job-new-layout.html'), 'https://www.linkedin.com/jobs/search-results/?currentJobId=4501320235', 'job', C);
+  it('reads the top card from the page layout, not from the job list beside it', () => {
+    expect(r.fields.roleTitle).toEqual({ value: 'Automation Engineer', source: 'layout' });
+    expect(r.fields.company).toEqual({ value: 'Northwind Systems', source: 'layout' });
+    expect(r.fields.location).toEqual({ value: 'United Kingdom', source: 'layout' });
+    expect(r.fields.workType).toEqual({ value: 'Remote', source: 'layout' });
+    expect(r.fields.companyLink?.value).toBe('https://www.linkedin.com/company/northwind-systems/');
+  });
+  it('captures only the job description', () => {
+    expect(r.mainTextSource).toBe('layout');
+    expect(r.mainText).toContain('Power Automate');
+    expect(r.mainText).toContain('REST APIs');
+    for (const noise of ['Junior Developer', 'Kiva Brands', 'Show match details', 'Job search faster', 'Staffing and Recruiting', '… more']) {
+      expect(r.mainText).not.toContain(noise);
+    }
+  });
+});
+
 describe('LinkedIn profile adapter', () => {
   const r = runCapture(load('linkedin-profile.html'), 'https://www.linkedin.com/in/jamie-reyes/', 'recruiter', C);
   it('reads name, headline and current company', () => {
@@ -93,5 +112,7 @@ describe('safety rule: LinkedIn (spec section 3)', () => {
     expect(() => runCapture(load('linkedin-profile.html'), 'https://www.linkedin.com/in/x/', 'job', C)).toThrow();
   });
 });
+
+
 
 

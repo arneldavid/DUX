@@ -50,7 +50,6 @@ export const DEFAULT_CAPTURE_CONFIG: CaptureConfig = {
           '.job-details-jobs-unified-top-card__job-title h1',
           '.jobs-unified-top-card__job-title',
           'h1.top-card-layout__title',
-          'h1', // last resort if LinkedIn renames its classes
         ],
         company: [
           '.job-details-jobs-unified-top-card__company-name a',
@@ -123,4 +122,5 @@ export function anyMatch(rules: string[], text: string): boolean {
 export const JOB_BOARD_HOSTS = ['glassdoor.', 'ziprecruiter.', 'monster.', 'seek.', 'jobstreet.', 'indeed.', 'linkedin.'];
 /** Applicant tracking systems that host careers pages for other companies. */
 export const ATS_HOSTS = ['greenhouse.io', 'lever.co', 'myworkdayjobs.com', 'ashbyhq.com', 'workable.com', 'smartrecruiters.com', 'bamboohr.com'];
+
 

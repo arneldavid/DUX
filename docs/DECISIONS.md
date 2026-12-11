@@ -24,3 +24,4 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 
 
 
+8. **Layout-based LinkedIn reader.** LinkedIn's current job page uses generated CSS class names, so the built-in selectors matched nothing. `features/capture/linkedinLayout.ts` follows the page's visible structure instead and is tried after the configured selectors and before schema.org data and Readability. It still only reads the page the user is viewing, on a button click. Tested with a synthetic page that copies the structure only (no real LinkedIn content).
