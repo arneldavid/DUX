@@ -47,7 +47,8 @@ Open **Settings**, paste your Claude API key and press **Save and test**. The ke
 1. Open a job post: a LinkedIn job page, or any company or job-board page.
 2. Open DUX and go to **Write**. The header shows the detected page type (for example *LinkedIn job post*).
 3. Press **Capture job**. DUX reads only the page you are on, and only when you press the button. Check and edit the role, company, location and work type. The small grey note under each label shows where the value came from (*from the page*, *from page data*, *best guess* or *not found*).
-4. Optional enrichment: if you want extra details, open a company's LinkedIn page and press **Capture company details** (name, tagline, size, website), or open a recruiter's profile (linkedin.com/in/...) and press **Capture recruiter details**. You only need this if the job post capture missed something.
+4. On many LinkedIn job pages, this same capture now also fills optional card-2 details found on the post itself (company profile link and recruiter name/profile when shown).
+5. Optional enrichment: if you still want extra details, open a company's LinkedIn page and press **Capture company details** (name, tagline, size, website), or open a recruiter's profile (linkedin.com/in/...) and press **Capture recruiter details**. You only need this if the job post capture missed something.
 
 Good to know:
 

@@ -15,6 +15,7 @@
 ### Changed
 - The second card is now framed as optional enrichment only. Job-post capture is the primary path for basic details.
 - Button labels now read **Capture company details** / **Capture recruiter details** to reduce confusion.
+- Capturing a LinkedIn job post now also pre-fills card-2 details from the same page when available (company profile link, recruiter name/profile/title) so extra navigation is often unnecessary.
 
 ## 2026-12-11 - Milestone 1: Skeleton
 

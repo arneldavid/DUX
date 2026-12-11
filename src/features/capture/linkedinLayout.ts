@@ -3,7 +3,8 @@
 /**
  * Layout-based reader for LinkedIn job pages. LinkedIn's newer pages use generated class names that change,
  * so instead of CSS classes this follows the page's visible structure (spec section 7: adapters must fail gracefully):
- *   [company link] / [job title] / "Location · 1 hour ago · ..." / chips (Remote, Full-time) / "About the job" / description.
+ * [company link] / [job title] / "Location · 1 hour ago · ..." / chips (Remote, Full-time)
+ * / optional "People you can reach out to" / "About the job" / description.
  * It only reads the page the user is already viewing.
  */
 export interface LayoutJob {
@@ -13,13 +14,14 @@ export interface LayoutJob {
   location: string;
   workType: string;
   description: string;
+  recruiterName: string;
+  recruiterProfileUrl: string;
+  recruiterTitle: string;
 }
 
 const HEADING = /^about the job$/i;
 const POSTED = /\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago/i;
-// Sections that follow the description; only used when the description's own section can't be isolated.
 const STOP = /^(about the company|meet the hiring team|company photos|similar jobs|people also viewed|job search faster with premium|activate premium)$/i;
-
 const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
 
 function findHeading(doc: Document): Element | undefined {
@@ -36,7 +38,6 @@ const linesOf = (el: Element): string[] =>
 
 const isPostedLine = (l: string) => l.includes('·') && POSTED.test(l) && l.length < 220;
 
-/** The smallest block around the heading that also holds the top card (company link + "posted" line). */
 function findPane(heading: Element, body: HTMLElement): Element | undefined {
   for (let el: Element | null = heading; el && el !== body; el = el.parentElement) {
     if (el.querySelector('a[href*="/company/"]') && linesOf(el).some(isPostedLine)) return el;
@@ -44,7 +45,6 @@ function findPane(heading: Element, body: HTMLElement): Element | undefined {
   return undefined;
 }
 
-/** The "About the job" section: grow from the heading until it holds a real amount of text. */
 function findSection(heading: Element, pane: Element): Element | undefined {
   const headingLen = (heading.textContent ?? '').trim().length;
   for (let el: Element | null = heading; el && el !== pane; el = el.parentElement) {
@@ -53,6 +53,37 @@ function findSection(heading: Element, pane: Element): Element | undefined {
     }
   }
   return undefined;
+}
+
+function absolute(href: string | null, base: string): string {
+  try {
+    return href ? new URL(href, base).toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+function parseRecruiter(pane: Element, url: string): { name: string; profileUrl: string; title: string } {
+  const badNames = /^(view all|follow|message|connect|save|apply)$/i;
+  for (const a of Array.from(pane.querySelectorAll('a[href*="/in/"]'))) {
+    const name = textOf(a).replace(/\s+/g, ' ').trim();
+    if (!name || name.length < 3 || name.length > 80 || badNames.test(name)) continue;
+    const profileUrl = absolute(a.getAttribute('href'), url);
+    if (!profileUrl) continue;
+
+    const card = a.closest('li, article, section, div') as Element | null;
+    const lines = linesOf(card ?? a).filter((l) => l !== name);
+    const title =
+      lines.find(
+        (l) =>
+          l.length > 6
+          && l.length < 140
+          && !/^(follow|message|connect)$/i.test(l)
+          && !/people you can reach out to/i.test(l),
+      ) ?? '';
+    return { name, profileUrl, title };
+  }
+  return { name: '', profileUrl: '', title: '' };
 }
 
 export function readLinkedinLayout(doc: Document, url: string): LayoutJob | undefined {
@@ -71,15 +102,9 @@ export function readLinkedinLayout(doc: Document, url: string): LayoutJob | unde
 
   const link = Array.from(pane.querySelectorAll('a[href*="/company/"]')).find((a) => textOf(a).trim());
   const company = link ? textOf(link).replace(/\s+/g, ' ').trim() : '';
-  let companyLink = '';
-  try {
-    const href = (link ?? pane.querySelector('a[href*="/company/"]'))?.getAttribute('href');
-    if (href) companyLink = new URL(href, url).toString();
-  } catch { /* leave empty */ }
+  const companyLink = absolute((link ?? pane.querySelector('a[href*="/company/"]'))?.getAttribute('href') ?? null, url);
 
   const location = (lines[posted] ?? '').split('·')[0]!.trim();
-
-  // Short chip lines between the top card and the description, e.g. "Remote", "Full-time".
   const chips = lines.slice(posted + 1, headingIdx > posted ? headingIdx : posted + 12).filter((l) => l.length <= 20);
   const workType = chips.map((c) => normalizeWorkType(c)).find(Boolean) ?? '';
 
@@ -96,6 +121,17 @@ export function readLinkedinLayout(doc: Document, url: string): LayoutJob | unde
       size += l.length;
     }
   }
-  return { roleTitle, company, companyLink, location, workType, description: descLines.join('\n') };
-}
 
+  const recruiter = parseRecruiter(pane, url);
+  return {
+    roleTitle,
+    company,
+    companyLink,
+    location,
+    workType,
+    description: descLines.join('\n'),
+    recruiterName: recruiter.name,
+    recruiterProfileUrl: recruiter.profileUrl,
+    recruiterTitle: recruiter.title,
+  };
+}

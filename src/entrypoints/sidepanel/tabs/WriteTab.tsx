@@ -49,6 +49,11 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             workType: (f.workType?.value ?? '') as WriteDraft['jobForm']['workType'],
             companyWebsite: f.companyWebsite?.value || page?.companyWebsite || '',
           },
+          recruiterForm: {
+            name: f.recruiterName?.value || draft.recruiterForm.name,
+            title: f.recruiterTitle?.value || draft.recruiterForm.title,
+            profileUrl: f.recruiterProfileUrl?.value || draft.recruiterForm.profileUrl,
+          },
         });
       } else if (kind === 'company') {
         const f = res.fields;
@@ -143,6 +148,16 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
         <p className="mb-3 text-xs text-muted">
           You do not need this step for basics. Job capture already fills most details. Use this only to add missing recruiter or company details.
         </p>
+
+        {(job?.fields.company?.value || job?.fields.companyLink?.value || job?.fields.recruiterName?.value || job?.fields.recruiterProfileUrl?.value) && (
+          <div className="mb-3 flex flex-col gap-1 rounded-xl bg-neutral p-3 text-xs">
+            <p className="font-medium text-muted">Found on this job post</p>
+            {job?.fields.company?.value && <p>Company: {job.fields.company.value}</p>}
+            {job?.fields.companyLink?.value && <p>Company profile: {job.fields.companyLink.value}</p>}
+            {job?.fields.recruiterName?.value && <p>Recruiter: {job.fields.recruiterName.value}</p>}
+            {job?.fields.recruiterProfileUrl?.value && <p>Recruiter profile: {job.fields.recruiterProfileUrl.value}</p>}
+          </div>
+        )}
         <Button
           variant="secondary"
           onClick={() => capture(contact)}

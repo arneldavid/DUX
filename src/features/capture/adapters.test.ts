@@ -47,6 +47,9 @@ describe('LinkedIn job adapter, newer layout with generated class names', () => 
     expect(r.fields.location).toEqual({ value: 'United Kingdom', source: 'layout' });
     expect(r.fields.workType).toEqual({ value: 'Remote', source: 'layout' });
     expect(r.fields.companyLink?.value).toBe('https://www.linkedin.com/company/northwind-systems/');
+    expect(r.fields.recruiterName?.value).toBe('Jamie R.');
+    expect(r.fields.recruiterProfileUrl?.value).toBe('https://www.linkedin.com/in/jamie-reyes/');
+    expect(r.fields.recruiterTitle?.value).toContain('Technical Recruiter');
   });
   it('captures only the job description', () => {
     expect(r.mainTextSource).toBe('layout');
