@@ -46,8 +46,9 @@ export interface MessageMap {
   'snippets.insertActive': { req: { id: string }; res: { inserted: boolean; message: string } };
   'snippets.popupState': {
     req: { url: string };
-    res: { allowed: boolean; reason: string; snippets: Array<{ id: string; label: string; value: string; category: Snippet['category']; sensitive: boolean }> };
+    res: { allowed: boolean; reason: string; popupEnabled: boolean; snippets: Array<{ id: string; label: string; icon: string; value: string; category: Snippet['category']; sensitive: boolean }> };
   };
+  'snippets.popupToggle': { req: { enabled: boolean }; res: { enabled: boolean } };
   'airtable.testConnection': { req: { token?: string; baseId?: string }; res: { ok: boolean; missing: string[] } };
   'airtable.status': { req: void; res: { enabled: boolean; connected: boolean; unsaved: number; callsThisMonth: number; month: string } };
   'airtable.saveAll': { req: void; res: { saved: number; callsThisMonth: number } };

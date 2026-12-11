@@ -44,6 +44,10 @@
 - Removed the starter-snippets action from the Snippets tab.
 - Snippets tab now shows clearer popup enabled/disabled status and requests site access when enabling popup mode.
 - Removed "Block this site" and "Always allow" actions from the in-page snippet popup; popup control is now only via the Snippets tab enable/disable toggle.
+- Settings layout was decluttered: appearance card removed, advanced/rare actions moved into collapsible sections, and secondary actions use smaller button sizing.
+- Snippets tab now opens the New Snippet form only when **Add snippet** is clicked.
+- Snippets now support icon selection and icon display in list/popup.
+- Snippet popup now shows value preview plus separate **Copy** and **Insert** actions per snippet, and includes a quick **Disable popup** control.
 
 ## 2026-12-11 - Milestone 5: Tracker
 

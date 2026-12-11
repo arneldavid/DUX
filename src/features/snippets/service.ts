@@ -18,19 +18,19 @@ export const reorderSnippets = (snippets: Snippet[], idsInOrder: string[]): Snip
 };
 
 export const defaultStarterSnippets = (): Omit<Snippet, 'id' | 'createdAt' | 'updatedAt' | 'order' | 'lastUsedAt' | 'airtableRecordId' | 'syncState'>[] => [
-  { label: 'Full name', value: '', category: 'Contact', sensitive: false, pinned: true, useCount: 0 },
-  { label: 'Email', value: '', category: 'Contact', sensitive: true, pinned: true, useCount: 0 },
-  { label: 'Phone', value: '', category: 'Contact', sensitive: true, pinned: true, useCount: 0 },
-  { label: 'LinkedIn URL', value: '', category: 'Links', sensitive: false, pinned: false, useCount: 0 },
-  { label: 'Portfolio URL', value: '', category: 'Links', sensitive: false, pinned: false, useCount: 0 },
-  { label: 'GitHub URL', value: '', category: 'Links', sensitive: false, pinned: false, useCount: 0 },
-  { label: 'Address', value: '', category: 'Address', sensitive: true, pinned: false, useCount: 0 },
-  { label: 'City and country', value: '', category: 'Address', sensitive: false, pinned: false, useCount: 0 },
-  { label: 'Notice period', value: '', category: 'Answers', sensitive: false, pinned: false, useCount: 0 },
-  { label: 'Expected salary', value: '', category: 'Answers', sensitive: true, pinned: false, useCount: 0 },
-  { label: 'Work authorization', value: '', category: 'Answers', sensitive: false, pinned: false, useCount: 0 },
-  { label: 'Short bio', value: '', category: 'Answers', sensitive: false, pinned: false, useCount: 0 },
-  { label: "Why I'm interested", value: '', category: 'Answers', sensitive: false, pinned: false, useCount: 0 },
+  { label: 'Full name', icon: '👤', value: '', category: 'Contact', sensitive: false, pinned: true, useCount: 0 },
+  { label: 'Email', icon: '✉️', value: '', category: 'Contact', sensitive: true, pinned: true, useCount: 0 },
+  { label: 'Phone', icon: '📞', value: '', category: 'Contact', sensitive: true, pinned: true, useCount: 0 },
+  { label: 'LinkedIn URL', icon: '🔗', value: '', category: 'Links', sensitive: false, pinned: false, useCount: 0 },
+  { label: 'Portfolio URL', icon: '🌐', value: '', category: 'Links', sensitive: false, pinned: false, useCount: 0 },
+  { label: 'GitHub URL', icon: '💻', value: '', category: 'Links', sensitive: false, pinned: false, useCount: 0 },
+  { label: 'Address', icon: '🏠', value: '', category: 'Address', sensitive: true, pinned: false, useCount: 0 },
+  { label: 'City and country', icon: '📍', value: '', category: 'Address', sensitive: false, pinned: false, useCount: 0 },
+  { label: 'Notice period', icon: '⏳', value: '', category: 'Answers', sensitive: false, pinned: false, useCount: 0 },
+  { label: 'Expected salary', icon: '💰', value: '', category: 'Answers', sensitive: true, pinned: false, useCount: 0 },
+  { label: 'Work authorization', icon: '🪪', value: '', category: 'Answers', sensitive: false, pinned: false, useCount: 0 },
+  { label: 'Short bio', icon: '📝', value: '', category: 'Answers', sensitive: false, pinned: false, useCount: 0 },
+  { label: "Why I'm interested", icon: '✨', value: '', category: 'Answers', sensitive: false, pinned: false, useCount: 0 },
 ];
 
 export const materializeStarterSnippets = (): Snippet[] => {

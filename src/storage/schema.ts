@@ -53,6 +53,7 @@ export type Application = z.infer<typeof ApplicationSchema>;
 export const SnippetSchema = z.object({
   ...base,
   label: z.string().min(1),
+  icon: z.string().default('🔖'),
   value: z.string(),
   category: z.enum(SNIPPET_CATEGORIES).default('Other'),
   sensitive: z.boolean().default(false),

@@ -1,8 +1,22 @@
 type PopupState = {
   allowed: boolean;
   reason: string;
-  snippets: Array<{ id: string; label: string; value: string; category: string; sensitive: boolean }>;
+  popupEnabled: boolean;
+  snippets: Array<{ id: string; label: string; icon: string; value: string; category: string; sensitive: boolean }>;
 };
+
+function copyText(text: string): void {
+  void navigator.clipboard.writeText(text).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  });
+}
 
 function insertTextIntoField(target: HTMLElement, text: string): boolean {
   if (target instanceof HTMLInputElement) {
@@ -54,7 +68,7 @@ export default defineUnlistedScript(() => {
   g.__duxPopupMounted = true;
 
   let focused: HTMLElement | null = null;
-  let state: PopupState | null = null;
+  let popupEnabled = true;
 
   const resolveTarget = (): HTMLElement | null => {
     if (focused && focused.isConnected) return focused;
@@ -70,8 +84,8 @@ export default defineUnlistedScript(() => {
   document.documentElement.appendChild(root);
 
   const card = document.createElement('div');
-  card.style.width = '280px';
-  card.style.maxHeight = '300px';
+  card.style.width = '320px';
+  card.style.maxHeight = '340px';
   card.style.overflow = 'auto';
   card.style.background = '#111827';
   card.style.color = '#F9FAFB';
@@ -81,6 +95,27 @@ export default defineUnlistedScript(() => {
   card.style.padding = '8px';
   root.appendChild(card);
 
+  const createQuietButton = (label: string): HTMLButtonElement => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.style.fontSize = '11px';
+    button.style.border = '1px solid #4B5563';
+    button.style.background = '#111827';
+    button.style.color = '#D1D5DB';
+    button.style.borderRadius = '8px';
+    button.style.padding = '4px 6px';
+    button.onmousedown = (event) => event.preventDefault();
+    return button;
+  };
+
+  const place = () => {
+    const x = Math.max(8, window.innerWidth - 340);
+    const y = Math.max(8, window.innerHeight - 360);
+    root.style.left = `${x}px`;
+    root.style.top = `${y}px`;
+  };
+
   const open = async () => {
     const reply = await chrome.runtime.sendMessage({ type: 'snippets.popupState', payload: { url: location.href } }) as { ok: boolean; data?: PopupState; error?: { message: string } };
     if (!reply.ok || !reply.data) {
@@ -88,15 +123,35 @@ export default defineUnlistedScript(() => {
       root.style.display = 'block';
       return;
     }
-    state = reply.data;
+
+    const state = reply.data;
+    popupEnabled = state.popupEnabled;
+    if (!popupEnabled) {
+      root.style.display = 'none';
+      return;
+    }
+
     card.innerHTML = '';
+    const head = document.createElement('div');
+    head.style.display = 'flex';
+    head.style.alignItems = 'center';
+    head.style.justifyContent = 'space-between';
+    head.style.marginBottom = '6px';
 
     const title = document.createElement('div');
     title.textContent = 'DUX snippets';
     title.style.fontSize = '12px';
     title.style.fontWeight = '600';
-    title.style.marginBottom = '6px';
-    card.appendChild(title);
+    head.appendChild(title);
+
+    const toggle = createQuietButton('Disable popup');
+    toggle.onclick = async () => {
+      await chrome.runtime.sendMessage({ type: 'snippets.popupToggle', payload: { enabled: false } });
+      popupEnabled = false;
+      root.style.display = 'none';
+    };
+    head.appendChild(toggle);
+    card.appendChild(head);
 
     if (!state.allowed) {
       const msg = document.createElement('p');
@@ -104,48 +159,68 @@ export default defineUnlistedScript(() => {
       msg.style.fontSize = '12px';
       msg.style.color = '#D1D5DB';
       card.appendChild(msg);
-    } else if (!state.snippets.length) {
+      root.style.display = 'block';
+      return;
+    }
+
+    if (!state.snippets.length) {
       const empty = document.createElement('p');
       empty.textContent = 'No snippets yet. Add snippets in the DUX side panel first.';
       empty.style.fontSize = '12px';
       empty.style.color = '#D1D5DB';
       card.appendChild(empty);
-    } else {
-      for (const snippet of state.snippets) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = `${snippet.label} · ${snippet.category}`;
-        btn.style.width = '100%';
-        btn.style.textAlign = 'left';
-        btn.style.background = '#1F2937';
-        btn.style.color = '#F9FAFB';
-        btn.style.border = '1px solid #374151';
-        btn.style.borderRadius = '10px';
-        btn.style.padding = '6px 8px';
-        btn.style.marginBottom = '6px';
-        btn.onmousedown = (event) => {
-          event.preventDefault();
-        };
-        btn.onclick = () => {
-          const target = resolveTarget();
-          if (!target) return;
-          if (!insertTextIntoField(target, snippet.value)) return;
-          void chrome.runtime.sendMessage({ type: 'snippets.markUsed', payload: { id: snippet.id } });
-          root.style.display = 'none';
-        };
-        card.appendChild(btn);
-      }
+      root.style.display = 'block';
+      return;
+    }
+
+    for (const snippet of state.snippets) {
+      const row = document.createElement('div');
+      row.style.border = '1px solid #374151';
+      row.style.background = '#1F2937';
+      row.style.borderRadius = '10px';
+      row.style.padding = '6px 8px';
+      row.style.marginBottom = '6px';
+
+      const label = document.createElement('div');
+      label.textContent = `${snippet.icon} ${snippet.label}`;
+      label.style.fontSize = '12px';
+      label.style.fontWeight = '600';
+      row.appendChild(label);
+
+      const value = document.createElement('div');
+      value.textContent = snippet.sensitive ? '••••••••••' : (snippet.value || '(empty)');
+      value.style.fontSize = '11px';
+      value.style.color = '#D1D5DB';
+      value.style.marginTop = '2px';
+      row.appendChild(value);
+
+      const actions = document.createElement('div');
+      actions.style.display = 'flex';
+      actions.style.gap = '6px';
+      actions.style.marginTop = '6px';
+      row.appendChild(actions);
+
+      const copy = createQuietButton('Copy');
+      copy.onclick = () => {
+        copyText(snippet.value);
+        void chrome.runtime.sendMessage({ type: 'snippets.markUsed', payload: { id: snippet.id } });
+      };
+      actions.appendChild(copy);
+
+      const insert = createQuietButton('Insert');
+      insert.onclick = () => {
+        const target = resolveTarget();
+        if (!target) return;
+        if (!insertTextIntoField(target, snippet.value)) return;
+        void chrome.runtime.sendMessage({ type: 'snippets.markUsed', payload: { id: snippet.id } });
+        root.style.display = 'none';
+      };
+      actions.appendChild(insert);
+
+      card.appendChild(row);
     }
 
     root.style.display = 'block';
-  };
-
-  const place = () => {
-    // Keep away from browser/native autofill dropdowns that usually appear below inputs.
-    const x = Math.max(8, window.innerWidth - 300);
-    const y = Math.max(8, window.innerHeight - 320);
-    root.style.left = `${x}px`;
-    root.style.top = `${y}px`;
   };
 
   document.addEventListener('focusin', (event) => {
@@ -159,7 +234,7 @@ export default defineUnlistedScript(() => {
       return;
     }
     place();
-    void open();
+    if (popupEnabled) void open();
   });
 
   window.addEventListener('resize', () => {

@@ -324,10 +324,12 @@ export default defineBackground(() => {
       return { inserted: true, message: 'Inserted.' };
     },
     'snippets.popupState': async ({ url }) => {
-      const allow = canAutofillUrl(url, await settings.get());
+      const cfg = await settings.get();
+      const allow = canAutofillUrl(url, cfg);
       const list = sortSnippets(await snippets.list()).slice(0, 15).map((s) => ({
         id: s.id,
         label: s.label,
+        icon: s.icon,
         value: s.value,
         category: s.category,
         sensitive: s.sensitive,
@@ -335,8 +337,25 @@ export default defineBackground(() => {
       return {
         allowed: allow.ok,
         reason: allow.reason ?? '',
+        popupEnabled: cfg.autofill.enabled,
         snippets: list,
       };
+    },
+    'snippets.popupToggle': async ({ enabled }) => {
+      const cfg = await settings.get();
+      if (enabled) {
+        const granted = await chrome.permissions.request({ origins: ['https://*/*', 'http://*/*'] });
+        if (!granted) throw new DuxError('no_access', 'Allow site access first to enable popup mode.');
+      }
+      const saved = await settings.update({
+        autofill: {
+          ...cfg.autofill,
+          enabled,
+          mode: cfg.autofill.mode === 'off' ? 'icon' : cfg.autofill.mode,
+        },
+      });
+      await markConfigDirty();
+      return { enabled: saved.autofill.enabled };
     },
     'airtable.testConnection': async ({ token, baseId }) => {
       const savedSecrets = await secrets.get();
@@ -456,6 +475,7 @@ export default defineBackground(() => {
           createdAt: now,
           updatedAt: now,
           label: row.label,
+          icon: row.icon ?? '🔖',
           value: row.value ?? '',
           category: row.category ?? 'Other',
           sensitive: row.sensitive ?? false,
@@ -543,7 +563,12 @@ export default defineBackground(() => {
     if (!allow.ok) return;
     const inserted = await insertInFocusedField(tab.id, snippet.value, info.frameId);
     if (!inserted) return;
-    await snippets.save({ ...snippet, useCount: snippet.useCount + 1, lastUsedAt: new Date().toISOString() });
+    await snippets.save({
+      ...snippet,
+      useCount: snippet.useCount + 1,
+      lastUsedAt: new Date().toISOString(),
+      syncState: (await settings.get()).airtable.enabled ? 'pending' : 'local-only',
+    });
     await refreshSnippetContextMenus();
   });
 

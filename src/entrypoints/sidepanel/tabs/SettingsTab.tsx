@@ -36,18 +36,30 @@ export function SettingsTab({ settings, onSettings }: Props) {
   }, []);
 
   // The saved key never comes back to the UI; only whether one exists.
-  async function saveAndTest() {
+  async function saveClaudeKey() {
     setBusy(true);
     setMessage(null);
     try {
       const typed = key.trim();
-      if (typed) await send('secrets.set', { claudeApiKey: typed });
-      await send('claude.testKey');
+      if (!typed) throw new Error('Paste a key first.');
+      await send('secrets.set', { claudeApiKey: typed });
       setHasKey(true);
       setKey('');
-      setMessage({ ok: true, text: 'Your key works.' });
+      setMessage({ ok: true, text: 'Claude key saved.' });
     } catch (e) {
-      if (key.trim()) setHasKey(true);
+      setMessage({ ok: false, text: toDuxError(e).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function testClaudeKey() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await send('claude.testKey');
+      setMessage({ ok: true, text: 'Claude key works.' });
+    } catch (e) {
       setMessage({ ok: false, text: toDuxError(e).message });
     } finally {
       setBusy(false);
@@ -60,10 +72,6 @@ export function SettingsTab({ settings, onSettings }: Props) {
     setKey('');
     setMessage(null);
     toast('API key removed.');
-  }
-
-  async function setTheme(theme: Settings['theme']) {
-    onSettings(await send('settings.update', { theme }));
   }
 
   async function saveAirtableSettings() {
@@ -162,11 +170,15 @@ export function SettingsTab({ settings, onSettings }: Props) {
           <p role="status" className={`mt-2 text-sm ${message.ok ? 'text-success' : 'text-danger'}`}>{message.text}</p>
         )}
         <div className="mt-3 flex gap-2">
-          <Button onClick={saveAndTest} disabled={busy || (!key.trim() && !hasKey)}>
-            {busy ? 'Testing…' : key.trim() ? 'Save and test' : 'Test key'}
-          </Button>
-          {hasKey && <Button variant="ghost" onClick={removeKey}>Remove key</Button>}
+          <Button onClick={saveClaudeKey} disabled={busy || !key.trim()}>Save key</Button>
         </div>
+        <details className="mt-2 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
+          <summary className="cursor-pointer text-xs font-medium text-muted">Advanced key actions</summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button className="h-8 px-3 text-xs" variant="ghost" onClick={testClaudeKey} disabled={busy || !hasKey}>Test saved key</Button>
+            {hasKey && <Button className="h-8 px-3 text-xs" variant="ghost" onClick={removeKey}>Remove key</Button>}
+          </div>
+        </details>
         <p className="mt-3 text-xs text-muted">
           Stored only in this browser. Use a key made just for DUX, with a monthly spend limit set in the Claude Console.
         </p>
@@ -219,8 +231,22 @@ export function SettingsTab({ settings, onSettings }: Props) {
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={async () => {
+            if (!settings) return;
+            const saved = await send('settings.update', { airtable: settings.airtable });
+            onSettings(saved);
+            setAirtableStatus(await send('airtable.status'));
+            toast('Airtable settings saved locally.');
+          }}>Save Airtable settings</Button>
+          <Button variant="ghost" onClick={() => void saveToAirtable()} disabled={!airtableStatus?.connected || !airtableStatus?.enabled}>Save to Airtable</Button>
+          <Button variant="ghost" onClick={() => void reloadFromAirtable()} disabled={!airtableStatus?.connected}>Reload from Airtable</Button>
+        </div>
+        <details className="mt-2 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
+          <summary className="cursor-pointer text-xs font-medium text-muted">Advanced Airtable actions</summary>
+          <div className="mt-2 flex flex-wrap gap-2">
           <Button
-            variant="secondary"
+            className="h-8 px-3 text-xs"
+            variant="ghost"
             onClick={async () => {
               if (!settings) return;
               const saved = await send('settings.update', { airtable: settings.airtable });
@@ -229,30 +255,15 @@ export function SettingsTab({ settings, onSettings }: Props) {
             }}
             disabled={busy || !settings?.airtable.baseId.trim()}
           >
-            {busy ? 'Testing…' : 'Test and connect Airtable'}
+            {busy ? 'Testing…' : 'Test Airtable connection'}
           </Button>
-          <Button variant="ghost" onClick={() => void saveToAirtable()} disabled={!airtableStatus?.connected || !airtableStatus?.enabled}>Save to Airtable</Button>
-          <Button variant="ghost" onClick={() => void reloadFromAirtable()} disabled={!airtableStatus?.connected}>Reload from Airtable</Button>
-        </div>
+          </div>
+        </details>
         {airtableStatus && (
           <p className="mt-2 text-xs text-muted">
             Unsaved changes: {airtableStatus.unsaved} · Airtable calls this month: {airtableStatus.callsThisMonth}/1000 ({airtableStatus.month})
           </p>
         )}
-      </Card>
-
-      <Card title="Appearance">
-        <label htmlFor="theme" className="mb-1 block text-xs font-medium text-muted">Theme</label>
-        <select
-          id="theme"
-          value={settings?.theme ?? 'system'}
-          onChange={(e) => void setTheme(e.target.value as Settings['theme'])}
-          className="h-10 w-full rounded-xl bg-field px-3 text-sm"
-        >
-          <option value="system">Match my system</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
       </Card>
 
       <Card title="My profile">
