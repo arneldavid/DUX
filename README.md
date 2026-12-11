@@ -2,7 +2,7 @@
 
 A personal Chrome and Brave extension that helps you apply for jobs faster and better:
 
-- **Capture** a job post or recruiter profile with one click (available now).
+- **Capture** a job post with one click, with optional recruiter/company enrichment (available now).
 - **Write** honest, tailored cover letters with Claude (coming in milestone 3).
 - **Track** every application in one place, locally and optionally in your own Airtable base (milestones 5 and 7).
 - **Snippets**: saved text you can copy or insert into any web form (milestone 6).
@@ -47,7 +47,7 @@ Open **Settings**, paste your Claude API key and press **Save and test**. The ke
 1. Open a job post: a LinkedIn job page, or any company or job-board page.
 2. Open DUX and go to **Write**. The header shows the detected page type (for example *LinkedIn job post*).
 3. Press **Capture job**. DUX reads only the page you are on, and only when you press the button. Check and edit the role, company, location and work type. The small grey note under each label shows where the value came from (*from the page*, *from page data*, *best guess* or *not found*).
-4. Most LinkedIn jobs are posted by a company. Open the company's LinkedIn page yourself and press **Capture company page**: it reads the name, tagline, size and website, and fills the job card's company and website if they are empty. On a recruiter's profile (linkedin.com/in/...), the same button says **Capture recruiter**. Open these pages yourself first; DUX never opens LinkedIn pages for you.
+4. Optional enrichment: if you want extra details, open a company's LinkedIn page and press **Capture company details** (name, tagline, size, website), or open a recruiter's profile (linkedin.com/in/...) and press **Capture recruiter details**. You only need this if the job post capture missed something.
 
 Good to know:
 

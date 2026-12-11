@@ -139,9 +139,9 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
         )}
       </Card>
 
-      <Card title="2. Recruiter or company page (optional)">
+      <Card title="2. Extra details (optional)">
         <p className="mb-3 text-xs text-muted">
-          Most jobs are posted by a company. Open the company's LinkedIn page, or a recruiter's profile, yourself, then press the button. DUX never opens LinkedIn pages for you.
+          You do not need this step for basics. Job capture already fills most details. Use this only to add missing recruiter or company details.
         </p>
         <Button
           variant="secondary"
@@ -149,7 +149,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           disabled={!!recHint || busy !== null}
           icon={contact === 'company' ? <Building2 size={18} /> : <UserRound size={18} />}
         >
-          {busy === contact ? 'Capturing…' : contact === 'company' ? 'Capture company page' : 'Capture recruiter'}
+          {busy === contact ? 'Capturing…' : contact === 'company' ? 'Capture company details' : 'Capture recruiter details'}
         </Button>
         {recHint && <p className="mt-2 text-xs text-muted">{recHint}</p>}
 
@@ -168,7 +168,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
         )}
 
         <div className="mt-4 flex flex-col gap-3">
-          <p className="text-xs font-medium text-muted">Recruiter</p>
+          <p className="text-xs font-medium text-muted">Recruiter details</p>
           <FieldRow label="Name" value={recruiterForm.name} source={recruiter?.fields.name?.source} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, name: v } })} />
           <FieldRow label="Title" value={recruiterForm.title} source={recruiter?.fields.headline?.source} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, title: v } })} />
           <FieldRow label="Profile URL" value={recruiterForm.profileUrl} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, profileUrl: v } })} />

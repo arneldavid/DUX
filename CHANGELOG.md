@@ -11,6 +11,11 @@
 - Write tab: Job post card and Recruiter card with editable fields that show where each value came from, collapsible text preview, Recapture and New application. Work in progress is saved and restored.
 - Safety: job capture never runs on non-job LinkedIn pages or profiles, and recruiter capture never runs off a profile.
 - Tests with synthetic sample pages (jsdom): LinkedIn job, changed layout, profile, JobPosting data, article with closed notice, long pages, LinkedIn safety rules.
+
+### Changed
+- The second card is now framed as optional enrichment only. Job-post capture is the primary path for basic details.
+- Button labels now read **Capture company details** / **Capture recruiter details** to reduce confusion.
+
 ## 2026-12-11 - Milestone 1: Skeleton
 
 ### Added
