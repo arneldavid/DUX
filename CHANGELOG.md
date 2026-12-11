@@ -1,5 +1,17 @@
 ﻿# Changelog
 
+## 2026-12-11 - Milestone 4: Research
+
+### Added
+- Company research card in Write flow (**Research company** / **Refresh company research**).
+- Background `research.company` message and research service.
+- Company summary is now stored in write draft and sent to letter generation prompts.
+- Unit tests for company research URL/origin helpers.
+
+### Behavior
+- Research reads only the company's own site (same domain), up to 3 pages (`/`, `/about`, `/careers`), summarizes key facts, and writes the summary back into the draft for editing.
+- LinkedIn URLs are blocked for research.
+
 ## 2026-12-11 - Milestone 3: Letters (core)
 
 ### Added

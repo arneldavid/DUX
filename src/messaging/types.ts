@@ -2,6 +2,7 @@
 import type { WriteDraft } from '../features/capture/draft';
 import type { CaptureKind, CaptureResult, PageType } from '../features/capture/types';
 import type { LetterOptions, LetterResult } from '../features/letters/types';
+import type { CompanyResearchResult } from '../features/research/types';
 
 /** Every message between UI and background is defined here (spec section 4). Add a feature = add types. */
 export interface MessageMap {
@@ -23,6 +24,7 @@ export interface MessageMap {
   'letter.generate': { req: { draft: WriteDraft; options: LetterOptions }; res: LetterResult };
   'letter.refine': { req: { currentLetter: string; instruction: string; options: LetterOptions }; res: LetterResult };
   'letter.shortMessage': { req: { letterText: string; model: string }; res: LetterResult };
+  'research.company': { req: { website: string; company: string; roleTitle: string; model: string; maxUses?: number }; res: CompanyResearchResult };
   'panel.mode': { req: void; res: { sidePanel: boolean } };
 }
 export type MessageType = keyof MessageMap;

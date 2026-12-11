@@ -1,0 +1,109 @@
+﻿import { fetchWithRetry } from '../../services/http';
+import type { ClaudeService } from '../../services/claude';
+import { DuxError } from '../../shared/errors';
+import { estimateCost } from '../letters/types';
+import type { CompanyResearchResult } from './types';
+
+const LINKEDIN_HOST = /(^|\.)linkedin\.com$/i;
+
+const stripHtml = (html: string): string =>
+  html
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
+    .replace(/<!--[^]*?-->/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export function normalizeCompanyOrigin(raw: string): string {
+  const input = raw.trim();
+  if (!input) return '';
+  const withScheme = /^https?:\/\//i.test(input) ? input : `https://${input}`;
+  const u = new URL(withScheme);
+  if (!/^https?:$/.test(u.protocol)) return '';
+  return u.origin;
+}
+
+function sameRegistrableHost(hostA: string, hostB: string): boolean {
+  const a = hostA.toLowerCase().split('.');
+  const b = hostB.toLowerCase().split('.');
+  return a.slice(-2).join('.') === b.slice(-2).join('.');
+}
+
+export function researchUrls(origin: string, maxUses = 3): string[] {
+  const base = new URL(origin);
+  const urls = [origin, `${origin}/about`, `${origin}/careers`, `${origin}/company`];
+  const out: string[] = [];
+  for (const raw of urls) {
+    try {
+      const u = new URL(raw);
+      if (!sameRegistrableHost(u.hostname, base.hostname)) continue;
+      if (!out.includes(u.toString())) out.push(u.toString());
+      if (out.length >= Math.max(1, Math.min(3, maxUses))) break;
+    } catch {
+      // ignore
+    }
+  }
+  return out;
+}
+
+async function fetchPageText(url: string): Promise<string> {
+  const res = await fetchWithRetry(url, { method: 'GET', headers: { accept: 'text/html,application/xhtml+xml' } }, { timeoutMs: 15_000, maxRetries: 1 });
+  if (!res.ok) return '';
+  const html = await res.text();
+  return stripHtml(html).slice(0, 12_000);
+}
+
+export async function researchCompany(
+  claude: ClaudeService,
+  apiKey: string,
+  input: { website: string; company: string; roleTitle: string; model: string; maxUses?: number },
+): Promise<CompanyResearchResult> {
+  const origin = normalizeCompanyOrigin(input.website);
+  if (!origin) throw new DuxError('bad_request', 'Enter a company website first.');
+  const host = new URL(origin).hostname;
+  if (LINKEDIN_HOST.test(host)) throw new DuxError('bad_request', 'Use the company website, not a LinkedIn URL.');
+
+  const urls = researchUrls(origin, input.maxUses ?? 3);
+  const pages: { url: string; text: string }[] = [];
+  for (const url of urls) {
+    const text = await fetchPageText(url);
+    if (text.length >= 200) pages.push({ url, text });
+  }
+  if (!pages.length) throw new DuxError('offline', "Couldn't read the company website right now. Try again in a moment.");
+
+  const context = pages.map((p, i) => `<page_${i + 1} url="${p.url}">\n${p.text}\n</page_${i + 1}>`).join('\n\n');
+
+  const response = await claude.send(apiKey, {
+    model: input.model,
+    max_tokens: 650,
+    system: [
+      'You summarize company websites for job applications.',
+      'Use only facts from the provided page text.',
+      'Return a concise summary with these headings:',
+      '- What the company does',
+      '- Products/services',
+      '- Values/culture signals',
+      '- Recent signals or news',
+      '- Points relevant to this role',
+      'If unknown, write "Unknown" for that line.',
+      'Return plain text only.',
+    ].join('\n'),
+    messages: [{
+      role: 'user',
+      content: `<company>${input.company || 'Unknown company'}</company>\n<role>${input.roleTitle || 'Unknown role'}</role>\n${context}`,
+    }],
+  });
+
+  const summary = response.content.filter((c) => c.type === 'text' && c.text).map((c) => c.text).join('\n').trim();
+  return {
+    summary,
+    sources: pages.map((p) => p.url),
+    usage: {
+      inputTokens: response.usage.input_tokens,
+      outputTokens: response.usage.output_tokens,
+      estimatedCostUsd: estimateCost(input.model, response.usage.input_tokens, response.usage.output_tokens),
+    },
+  };
+}

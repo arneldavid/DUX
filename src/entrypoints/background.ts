@@ -8,6 +8,7 @@ import { WriteDraftSchema } from '../features/capture/draft';
 import { DuxError } from '../shared/errors';
 import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../features/capture/service';
 import { generateLetter, refineLetter, shortMessage } from '../features/letters/service';
+import { researchCompany } from '../features/research/service';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
 export default defineBackground(() => {
@@ -53,6 +54,11 @@ export default defineBackground(() => {
       const key = (await secrets.get()).claudeApiKey;
       if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
       return shortMessage(claude, key, await profile.get(), letterText, model);
+    },
+    'research.company': async ({ website, company, roleTitle, model, maxUses }) => {
+      const key = (await secrets.get()).claudeApiKey;
+      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
+      return researchCompany(claude, key, { website, company, roleTitle, model, maxUses });
     },
     'panel.mode': () => ({ sidePanel: hasSidePanel }),
   };

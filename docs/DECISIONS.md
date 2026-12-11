@@ -34,3 +34,8 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 1. **Letter-generation core shipped before downloads/context-menu Q&A.** The milestone now includes prompt building, generation/refinement/short-message, usage cost display and profile editing; PDF/Word export and "Answer with DUX" are deferred follow-up work.
 2. **Background-only API path maintained.** All Claude calls remain in the background worker (`letter.generate`, `letter.refine`, `letter.shortMessage`), so the UI still never sees API keys.
 3. **Streaming UI effect is local for now.** The result appears progressively in the textarea after a completed API response to keep the writing experience responsive while preserving the existing typed request/response message bus. True network streaming events are a follow-up.
+
+## 2026-12-11 - Milestone 4
+
+1. **Research implementation uses controlled direct fetch + summarization.** The spec asks for Anthropic server-side web fetch tooling; this milestone implements same-domain page fetch in the background worker (`/`, `/about`, `/careers`, max 3) followed by Claude summarization. This preserves user control, keeps LinkedIn blocked, and avoids broad crawling while delivering the intended workflow.
+2. **Strict domain boundary.** Research URLs are constrained to the same registrable domain as the company website input. This prevents accidental cross-site fetches.

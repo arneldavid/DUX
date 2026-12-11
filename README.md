@@ -7,7 +7,7 @@ A personal Chrome and Brave extension that helps you apply for jobs faster and b
 - **Track** every application in one place, locally and optionally in your own Airtable base (milestones 5 and 7).
 - **Snippets**: saved text you can copy or insert into any web form (milestone 6).
 
-> **Status: milestone 3 of 8 (letters core).** Capture works, and you can now generate/refine/copy cover letters and short intro messages. Tracker, snippets, downloads and Answer-with-DUX are still in later milestones. See [CHANGELOG.md](CHANGELOG.md).
+> **Status: milestone 4 of 8 (research).** Capture works, letters work, and company research is now available. Tracker, snippets, downloads and Answer-with-DUX are still in later milestones. See [CHANGELOG.md](CHANGELOG.md).
 
 The full product spec is in [SPEC.md](SPEC.md). Design choices that differ from the spec are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -69,6 +69,17 @@ Good to know:
 Notes:
 - Contact details are removed from resume text before it is sent to Claude, then added back to the letter locally in the signature block.
 - The cost line is an estimate from token usage and local model prices.
+
+## Company research (milestone 4)
+
+1. Capture a job first so company name/website are filled.
+2. In card 3 (**Company research**), click **Research company**.
+3. DUX reads up to three pages from the same company domain (home/about/careers), then writes a short summary.
+4. Edit the summary if needed, then generate your letter.
+
+Notes:
+- LinkedIn URLs are rejected for research. Use the company's own website.
+- Research stays in your current draft and is reused by the letter prompt.
 
 ## Developing
 

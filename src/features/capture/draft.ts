@@ -20,6 +20,7 @@ export const WriteDraftSchema = z.object({
   recruiterForm: z
     .object({ name: z.string().default(''), title: z.string().default(''), profileUrl: z.string().default('')     })
     .prefault({}),
+  companySummary: z.string().default(''),
   letterOptions: z
     .object({
       tone: z.enum(['Professional', 'Warm', 'Confident', 'Concise']).default('Professional'),

@@ -53,7 +53,7 @@ export function buildLetterUserPrompt(draft: WriteDraft, options: LetterOptions)
     '</recruiter>',
     '<company>',
     `website: ${draft.jobForm.companyWebsite || draft.job?.fields.companyLink?.value || '(unknown)'}`,
-    `summary: ${draft.companyPage?.mainText || '(none)'}`,
+    `summary: ${draft.companySummary || draft.companyPage?.mainText || '(none)'}`,
     '</company>',
     '<options>',
     `tone: ${options.tone}`,

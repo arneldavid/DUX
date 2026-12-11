@@ -20,6 +20,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<CaptureKind | null>(null);
   const [letterBusy, setLetterBusy] = useState<'generate' | 'refine' | 'short' | null>(null);
+  const [researchBusy, setResearchBusy] = useState(false);
   const [error, setError] = useState<{ message: string; needsAccess: boolean; kind: CaptureKind } | null>(null);
   const [refineInstruction, setRefineInstruction] = useState('');
   const [displayLetter, setDisplayLetter] = useState('');
@@ -182,6 +183,30 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     toast('Copied.');
   }
 
+  async function runResearch() {
+    const website = draft.jobForm.companyWebsite.trim();
+    if (!website) {
+      toast('Add a company website first.', 'error');
+      return;
+    }
+    setResearchBusy(true);
+    try {
+      const res = await send('research.company', {
+        website,
+        company: draft.jobForm.company,
+        roleTitle: draft.jobForm.roleTitle,
+        model: draft.letterOptions.model,
+        maxUses: 3,
+      });
+      update({ ...draft, companySummary: res.summary });
+      toast('Company summary updated.');
+    } catch (e) {
+      toast(toDuxError(e).message, 'error');
+    } finally {
+      setResearchBusy(false);
+    }
+  }
+
   const jobHint = page ? captureHint(page.pageType, 'job') : 'Checking this page…';
   const contact = page ? contactKind(page.pageType) : 'recruiter';
   const recHint = page ? captureHint(page.pageType, contact) : 'Checking this page…';
@@ -285,7 +310,29 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
         </div>
       </Card>
 
-      <Card title="3. Generate letter">
+      <Card title="3. Company research (optional)">
+        <p className="mb-2 text-xs text-muted">
+          This reads the company's own public website (homepage/about/careers) and saves a short summary for better company-specific letters.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={runResearch} disabled={researchBusy || !draft.jobForm.companyWebsite.trim()} icon={<Sparkles size={18} />}>
+            {researchBusy ? 'Researching…' : draft.companySummary ? 'Refresh company research' : 'Research company'}
+          </Button>
+        </div>
+        <div className="mt-3">
+          <label htmlFor="company-summary" className="mb-1 block text-xs font-medium text-muted">Company summary</label>
+          <textarea
+            id="company-summary"
+            rows={7}
+            value={draft.companySummary}
+            onChange={(e) => update({ ...draft, companySummary: e.target.value })}
+            className="w-full rounded-xl bg-field px-3 py-2 text-sm"
+            placeholder="Summary appears here after research. You can edit it before generating the letter."
+          />
+        </div>
+      </Card>
+
+      <Card title="4. Generate letter">
         <div className="mb-3 grid grid-cols-2 gap-2">
           {(['Professional', 'Warm', 'Confident', 'Concise'] as const).map((tone) => (
             <button
@@ -354,7 +401,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
         </div>
       </Card>
 
-      <Card title="4. Result">
+      <Card title="5. Result">
         <textarea
           rows={12}
           value={displayLetter}
