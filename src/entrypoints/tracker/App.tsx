@@ -91,12 +91,15 @@ function TrackerPage() {
   return (
     <div className="mx-auto max-w-[1500px] p-4">
       <Card title="Full tracker">
-        <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-6">
+        <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-7">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-10 rounded-xl bg-field px-3 text-sm md:col-span-2" />
           <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-10 rounded-xl bg-field px-3 text-sm"><option>All</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
           <select value={source} onChange={(e) => setSource(e.target.value as typeof source)} className="h-10 rounded-xl bg-field px-3 text-sm"><option>All</option>{sources.map((s) => <option key={s}>{s}</option>)}</select>
           <select value={tag} onChange={(e) => setTag(e.target.value)} className="h-10 rounded-xl bg-field px-3 text-sm"><option value="">Any tag</option>{allTags.map((t) => <option key={t}>{t}</option>)}</select>
-          <div className="flex gap-2"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-10 w-full rounded-xl bg-field px-3 text-sm" /><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-10 w-full rounded-xl bg-field px-3 text-sm" /></div>
+          <div className="flex gap-2 md:col-span-2">
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-10 w-full min-w-[150px] rounded-xl bg-field px-3 text-sm" />
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-10 w-full min-w-[150px] rounded-xl bg-field px-3 text-sm" />
+          </div>
         </div>
 
         <div className="mb-3 flex flex-wrap gap-2">
@@ -138,7 +141,7 @@ function TrackerPage() {
                     <div className="mt-1"><Tag tone={statusTone(a.status)}>{a.status}</Tag></div>
                   </td>
                   <td className="p-2">{a.appliedDate || ''}</td>
-                  <td className="p-2"><input type="date" value={a.followUpDate || ''} onChange={(e) => void save({ ...a, followUpDate: e.target.value || undefined })} className="h-8 rounded-lg bg-field px-2 text-xs" /></td>
+                  <td className="p-2"><input type="date" value={a.followUpDate || ''} onChange={(e) => void save({ ...a, followUpDate: e.target.value || undefined })} className="h-8 w-full min-w-[130px] rounded-lg bg-field px-2 text-xs" /></td>
                   <td className="p-2">{a.source}</td>
                   <td className="p-2"><input value={a.contactEmail} onChange={(e) => void save({ ...a, contactEmail: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" /></td>
                   <td className="p-2"><input value={a.companyWebsite} onChange={(e) => void save({ ...a, companyWebsite: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" /></td>

@@ -18,6 +18,9 @@
 - Added snippet service tests (sorting, reorder, site policy, autofill blocking).
 - Added local snippet repository coverage in repository tests.
 
+### Fixed
+- Tracker full-page date inputs now keep consistent width and alignment in both the filter row and follow-up column.
+
 ## 2026-12-11 - Milestone 5: Tracker
 
 ### Added
