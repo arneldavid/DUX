@@ -51,6 +51,10 @@
 - Airtable card now has a compact mode with **Airtable Sync** always visible and setup inputs behind expand/collapse.
 - Settings now use a single **Save changes** action for profile + non-secret settings, and sync to Airtable when enabled.
 - Side-panel navigation moved into the header area to avoid bottom-bar clipping/overlap.
+- AI connection now follows the same dropdown setup style as Airtable connection.
+- Snippet popup cards are now clickable for insert (no separate Insert button), with Copy kept in the card header.
+- Write tab result card now places **Save to tracker** at the bottom, below revision controls.
+- Added basic hover/cursor polish across buttons and interactive surfaces.
 
 ## 2026-12-11 - Milestone 5: Tracker
 

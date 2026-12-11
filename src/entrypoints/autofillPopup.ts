@@ -104,7 +104,9 @@ export default defineUnlistedScript(() => {
     button.style.background = '#111827';
     button.style.color = '#D1D5DB';
     button.style.borderRadius = '8px';
-    button.style.padding = '4px 6px';
+    button.style.padding = '3px 7px';
+    button.style.height = '22px';
+    button.style.cursor = 'pointer';
     button.onmousedown = (event) => event.preventDefault();
     return button;
   };
@@ -174,18 +176,46 @@ export default defineUnlistedScript(() => {
     }
 
     for (const snippet of state.snippets) {
-      const row = document.createElement('div');
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.onmousedown = (event) => event.preventDefault();
+      row.onclick = () => {
+        const target = resolveTarget();
+        if (!target) return;
+        if (!insertTextIntoField(target, snippet.value)) return;
+        void chrome.runtime.sendMessage({ type: 'snippets.markUsed', payload: { id: snippet.id } });
+        root.style.display = 'none';
+      };
+      row.style.width = '100%';
+      row.style.textAlign = 'left';
       row.style.border = '1px solid #374151';
       row.style.background = '#1F2937';
       row.style.borderRadius = '10px';
       row.style.padding = '6px 8px';
       row.style.marginBottom = '6px';
+      row.style.cursor = 'pointer';
+      row.onmouseenter = () => { row.style.background = '#243042'; };
+      row.onmouseleave = () => { row.style.background = '#1F2937'; };
+
+      const top = document.createElement('div');
+      top.style.display = 'flex';
+      top.style.alignItems = 'center';
+      top.style.justifyContent = 'space-between';
 
       const label = document.createElement('div');
       label.textContent = `${snippet.icon} ${snippet.label}`;
       label.style.fontSize = '12px';
       label.style.fontWeight = '600';
-      row.appendChild(label);
+      top.appendChild(label);
+
+      const copy = createQuietButton('Copy');
+      copy.onclick = (event) => {
+        event.stopPropagation();
+        copyText(snippet.value);
+        void chrome.runtime.sendMessage({ type: 'snippets.markUsed', payload: { id: snippet.id } });
+      };
+      top.appendChild(copy);
+      row.appendChild(top);
 
       const value = document.createElement('div');
       value.textContent = snippet.sensitive ? '••••••••••' : (snippet.value || '(empty)');
@@ -194,28 +224,12 @@ export default defineUnlistedScript(() => {
       value.style.marginTop = '2px';
       row.appendChild(value);
 
-      const actions = document.createElement('div');
-      actions.style.display = 'flex';
-      actions.style.gap = '6px';
-      actions.style.marginTop = '6px';
-      row.appendChild(actions);
-
-      const copy = createQuietButton('Copy');
-      copy.onclick = () => {
-        copyText(snippet.value);
-        void chrome.runtime.sendMessage({ type: 'snippets.markUsed', payload: { id: snippet.id } });
-      };
-      actions.appendChild(copy);
-
-      const insert = createQuietButton('Insert');
-      insert.onclick = () => {
-        const target = resolveTarget();
-        if (!target) return;
-        if (!insertTextIntoField(target, snippet.value)) return;
-        void chrome.runtime.sendMessage({ type: 'snippets.markUsed', payload: { id: snippet.id } });
-        root.style.display = 'none';
-      };
-      actions.appendChild(insert);
+      const hint = document.createElement('div');
+      hint.textContent = 'Click card to insert';
+      hint.style.fontSize = '10px';
+      hint.style.color = '#9CA3AF';
+      hint.style.marginTop = '4px';
+      row.appendChild(hint);
 
       card.appendChild(row);
     }

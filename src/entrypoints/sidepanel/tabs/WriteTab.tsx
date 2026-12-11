@@ -467,9 +467,6 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
         </p>
         <div className="mt-3">
           <Button onClick={() => void copyText(displayLetter)} disabled={!displayLetter.trim()} icon={<Copy size={18} />}>Copy</Button>
-          <Button className="ml-2" variant="secondary" onClick={() => void saveToTracker()} disabled={!draft.jobForm.company.trim() || !draft.jobForm.roleTitle.trim()}>
-            Save to tracker
-          </Button>
         </div>
         <div className="mt-3">
           <label htmlFor="revision" className="mb-1 block text-xs font-medium text-muted">Revision request (optional)</label>
@@ -478,7 +475,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
               id="revision"
               value={revisionInstruction}
               onChange={(e) => setRevisionInstruction(e.target.value)}
-              className="h-10 flex-1 rounded-xl bg-field px-3 text-sm"
+              className="h-10 flex-1 rounded-xl border border-[var(--card-border)] bg-field px-3 text-sm placeholder:text-muted/80"
               placeholder="Example: Rewrite this in a warmer tone and make paragraph 2 more specific."
             />
             <Button
@@ -494,6 +491,11 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
               {letterBusy === 'refine' ? 'Applying…' : 'Apply revision'}
             </Button>
           </div>
+        </div>
+        <div className="mt-3 border-t border-[var(--card-border)] pt-3">
+          <Button variant="secondary" onClick={() => void saveToTracker()} disabled={!draft.jobForm.company.trim() || !draft.jobForm.roleTitle.trim()}>
+            Save to tracker
+          </Button>
         </div>
       </Card>
     </div>

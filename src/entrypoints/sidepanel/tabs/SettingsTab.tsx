@@ -19,7 +19,6 @@ export function SettingsTab({ settings, onSettings }: Props) {
   const [hasAirtableToken, setHasAirtableToken] = useState<boolean | null>(null);
   const [airtableToken, setAirtableToken] = useState('');
   const [showAirtableToken, setShowAirtableToken] = useState(false);
-  const [airtableExpanded, setAirtableExpanded] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -185,30 +184,30 @@ export function SettingsTab({ settings, onSettings }: Props) {
           <span className="text-xs font-medium text-muted">Claude API key</span>
           {hasClaudeKey !== null && <Tag tone={hasClaudeKey ? 'success' : 'accent'}>{hasClaudeKey ? 'Saved' : 'Not set'}</Tag>}
         </div>
-        <div className="flex items-end gap-2">
-          <Input
-            className="flex-1"
-            label="Paste Claude key"
-            type={showClaudeKey ? 'text' : 'password'}
-            value={claudeKey}
-            onChange={(e) => setClaudeKey(e.target.value)}
-            placeholder={hasClaudeKey ? '•••••••• (saved)' : 'sk-ant-…'}
-            icon={<KeyRound size={18} strokeWidth={1.75} />}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <IconButton label={showClaudeKey ? 'Hide key' : 'Show key'} onClick={() => setShowClaudeKey((v) => !v)} className="mb-0.5">
-            {showClaudeKey ? <EyeOff size={18} strokeWidth={1.75} /> : <Eye size={18} strokeWidth={1.75} />}
-          </IconButton>
-        </div>
-        <div className="mt-3 flex gap-2">
-          <Button onClick={saveClaudeKey} disabled={busy || !claudeKey.trim()}>Save key</Button>
-        </div>
         <details className="mt-2 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
-          <summary className="cursor-pointer text-xs font-medium text-muted">Advanced AI actions</summary>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button className="h-8 px-3 text-xs" variant="ghost" onClick={testClaudeKey} disabled={busy || !hasClaudeKey}>Test key</Button>
-            {hasClaudeKey && <Button className="h-8 px-3 text-xs" variant="ghost" onClick={removeClaudeKey}>Remove key</Button>}
+          <summary className="cursor-pointer text-xs font-medium text-muted">AI setup</summary>
+          <div className="mt-2">
+            <div className="flex items-end gap-2">
+              <Input
+                className="flex-1"
+                label="Paste Claude key"
+                type={showClaudeKey ? 'text' : 'password'}
+                value={claudeKey}
+                onChange={(e) => setClaudeKey(e.target.value)}
+                placeholder={hasClaudeKey ? '•••••••• (saved)' : 'sk-ant-…'}
+                icon={<KeyRound size={18} strokeWidth={1.75} />}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <IconButton label={showClaudeKey ? 'Hide key' : 'Show key'} onClick={() => setShowClaudeKey((v) => !v)} className="mb-0.5">
+                {showClaudeKey ? <EyeOff size={18} strokeWidth={1.75} /> : <Eye size={18} strokeWidth={1.75} />}
+              </IconButton>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button onClick={saveClaudeKey} disabled={busy || !claudeKey.trim()}>Save key</Button>
+              <Button className="h-8 px-3 text-xs" variant="ghost" onClick={testClaudeKey} disabled={busy || !hasClaudeKey}>Test key</Button>
+              {hasClaudeKey && <Button className="h-8 px-3 text-xs" variant="ghost" onClick={removeClaudeKey}>Remove key</Button>}
+            </div>
           </div>
         </details>
       </Card>
@@ -221,13 +220,6 @@ export function SettingsTab({ settings, onSettings }: Props) {
               {airtableStatus.unsaved > 0 ? `${airtableStatus.unsaved} unsaved` : 'Synced'}
             </Tag>
           )}
-          <button
-            type="button"
-            onClick={() => setAirtableExpanded((v) => !v)}
-            className="rounded-full bg-field px-3 py-1 text-xs text-muted"
-          >
-            {airtableExpanded ? 'Hide setup' : 'Show setup'}
-          </button>
         </div>
 
         {airtableStatus && (
@@ -236,8 +228,10 @@ export function SettingsTab({ settings, onSettings }: Props) {
           </p>
         )}
 
-        {airtableExpanded && settings && (
-          <div className="mt-3 rounded-xl border border-[var(--card-border)] p-3">
+        {settings && (
+          <details className="mt-3 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
+            <summary className="cursor-pointer text-xs font-medium text-muted">Airtable setup</summary>
+            <div className="mt-2">
             <div className="mb-2 flex items-center gap-2">
               <span className="text-xs font-medium text-muted">Airtable token</span>
               {hasAirtableToken !== null && <Tag tone={hasAirtableToken ? 'success' : 'accent'}>{hasAirtableToken ? 'Saved' : 'Not set'}</Tag>}
@@ -296,15 +290,13 @@ export function SettingsTab({ settings, onSettings }: Props) {
               </label>
             </div>
 
-            <details className="mt-2 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
-              <summary className="cursor-pointer text-xs font-medium text-muted">Advanced Airtable actions</summary>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button className="h-8 px-3 text-xs" variant="ghost" onClick={testAirtableConnection} disabled={busy || !settings.airtable.baseId.trim()}>
-                  {busy ? 'Testing…' : 'Test connection'}
-                </Button>
-              </div>
-            </details>
-          </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button className="h-8 px-3 text-xs" variant="ghost" onClick={testAirtableConnection} disabled={busy || !settings.airtable.baseId.trim()}>
+                {busy ? 'Testing…' : 'Test connection'}
+              </Button>
+            </div>
+            </div>
+          </details>
         )}
       </Card>
 
@@ -350,9 +342,11 @@ export function SettingsTab({ settings, onSettings }: Props) {
       </Card>
 
       <div className="sticky bottom-0 z-10 rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-2 backdrop-blur-md">
-        <Button onClick={() => void saveChanges()} disabled={busy || !hasPendingChanges}>
+        <div className="flex justify-center">
+          <Button className="min-w-[200px]" onClick={() => void saveChanges()} disabled={busy || !hasPendingChanges}>
           {busy ? 'Saving…' : 'Save changes'}
-        </Button>
+          </Button>
+        </div>
         {!hasPendingChanges && <p className="mt-1 text-xs text-muted">No pending changes.</p>}
       </div>
 

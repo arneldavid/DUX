@@ -118,6 +118,7 @@ Notes:
 3. Use **Airtable Sync** to push unsaved local changes in batches.
 4. Use **Save changes** (bottom of Settings) to persist profile/settings and sync when Airtable is enabled.
 5. Airtable card shows unsaved count and monthly API calls.
+6. AI and Airtable setup panels are collapsible to keep Settings uncluttered.
 
 ## Developing
 
