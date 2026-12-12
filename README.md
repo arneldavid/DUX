@@ -88,7 +88,7 @@ Good to know:
 
 - **Allowing a site.** Browsers only let an extension read a page it has permission for. If DUX says it isn't allowed to read the page, press **Allow DUX on <site>** and accept the browser's prompt; DUX then captures straight away. The permission is per site and you can remove it any time in the extension's details page. DUX still reads a page only when you press Capture, including on LinkedIn.
 - Capture is disabled, with a hint, on browser pages, the Web Store, PDFs and LinkedIn pages that are not a job or a profile.
-- Your edits are kept while you switch tabs or close the panel. **New application** clears them.
+- Your edits are kept while you switch tabs or close the panel. **New application** clears the job/application content but keeps card-4 generation preferences (length, model, additional instructions, max characters).
 - **Job description** is an editable box: trim the captured text, fix it, or replace it. It's exactly what the AI reads.
 
 ### Jobs outside LinkedIn (manual entry)
@@ -172,7 +172,16 @@ Notes:
 6. The first sync in a new browser keeps the profile and settings you already filled in DUX (and sends them to Airtable); everything else comes from Airtable.
    You can keep working while a sync runs; anything you change meanwhile is sent on the next sync. If most rows can't be read (usually a renamed column), the sync stops and asks you to check the column names.
 7. The sync button shows how many changes are waiting to be sent, when you last synced, and the monthly API calls. A sync uses about one call per 100 rows plus one per 10 changes.
-8. Your model lists and their settings are saved in the Config table's `models` row. API keys are never sent to Airtable.
+8. Non-secret configuration is synced through Config rows (profile fields, write preferences, theme/goal, Airtable table/base settings, autofill, and models). API keys and the Airtable token are never sent to Airtable.
+
+## Move setup to another browser
+
+In **Settings → Data portability**:
+
+1. Click **Export config** to download one JSON file.
+2. On another browser profile, install DUX, open the same section, and click **Import config**.
+
+The file includes non-secret settings, profile, and snippets. It does **not** include API keys or Airtable token, so you must paste those once per browser.
 
 Required Applications fields include **Job description** so this detail is stored and can be reloaded later.
 

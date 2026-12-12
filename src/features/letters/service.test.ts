@@ -7,7 +7,7 @@ import { generateLetter, reviseLetter, type ModelRun } from './service';
 
 const profile: Profile = {
   resumeText: 'Built products', aboutMeText: '', fullName: 'Jane Doe', signOff: 'Kind regards', phone: '', email: 'jane@x.com', address: '',
-  targetRoles: [], dealBreakers: [], styleSamples: [], bannedPhrases: [],
+  targetRoles: [], dealBreakers: [], styleSamples: [], bannedPhrases: ['I am writing to express my interest'],
 };
 const model: ModelOption = {
   ref: 'openrouter:acme/model',
@@ -55,6 +55,21 @@ describe('letter service', () => {
   it('explains a token-limit cut-off instead of returning a broken letter', async () => {
     const { run } = runWith(reply('', { finishReason: 'length' }));
     await expect(generateLetter(run, profile, draft, options)).rejects.toThrow(/Max output tokens/);
+  });
+
+  it('removes exact banned phrases with one automatic rewrite pass', async () => {
+    const banned = 'Dear Sam Lee,\n\nI am writing to express my interest in the Developer role at Acme. I delivered frontend and API features and improved reliability with tests.\n\nI would welcome a conversation.';
+    const clean = 'Dear Sam Lee,\n\nI am excited to apply for the Developer role at Acme. I delivered frontend and API features and improved reliability with tests.\n\nI would welcome a conversation.';
+    const { run, complete } = runWith(reply(banned), reply(clean));
+    const res = await generateLetter(run, profile, draft, options);
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(res.text).not.toMatch(/I am writing to express my interest/i);
+  });
+
+  it('fails clearly when blocked phrases remain after rewrite', async () => {
+    const banned = 'Dear Sam Lee,\n\nI am writing to express my interest in the Developer role at Acme. I delivered frontend and API features and improved reliability with tests.\n\nI would welcome a conversation.';
+    const { run } = runWith(reply(banned), reply(banned));
+    await expect(generateLetter(run, profile, draft, options)).rejects.toThrow(/still includes a blocked phrase/i);
   });
 
   it('revision edits the current letter and keeps greeting and sign-off even if the model drops them', async () => {

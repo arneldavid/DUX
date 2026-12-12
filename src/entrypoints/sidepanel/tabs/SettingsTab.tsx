@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FileDown, FileUp, X } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
 import { STORAGE_KEYS } from '../../../shared/constants';
@@ -38,8 +38,11 @@ export function SettingsTab({ settings, onSettings }: Props) {
   const [airtableTestBusy, setAirtableTestBusy] = useState(false);
   const [reloadBusy, setReloadBusy] = useState(false);
   const [confirmReload, setConfirmReload] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
   const [airtableMessage, setAirtableMessage] = useState<StatusLine>(null);
   const [airtableCheck, setAirtableCheck] = useState<{ ok: boolean; missing: string[] } | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
 
   const [busy, setBusy] = useState(false);
   const [airtableTokenStatus, setAirtableTokenStatus] = useState<StatusLine>(null);
@@ -208,6 +211,65 @@ export function SettingsTab({ settings, onSettings }: Props) {
     }
   }
 
+  async function exportConfig() {
+    setExportBusy(true);
+    try {
+      const bundle = await send('config.export');
+      const json = JSON.stringify(bundle, null, 2);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dux-config-${bundle.exportedAt.slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Config exported.');
+    } catch (e) {
+      toast(toDuxError(e).message, 'error');
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  async function importConfig(file: File) {
+    setImportBusy(true);
+    try {
+      const text = await file.text();
+      let bundle: unknown;
+      try {
+        bundle = JSON.parse(text);
+      } catch {
+        throw new Error('bad_json');
+      }
+      const { snippets } = await send('config.import', { bundle });
+      const [nextSettings, nextProfile, nextAirtableStatus] = await Promise.all([
+        send('settings.get'),
+        send('profile.get'),
+        send('airtable.status'),
+      ]);
+      onSettings(nextSettings);
+      setSavedAi(aiPart(nextSettings));
+      setSavedAirtable(nextSettings.airtable);
+      setProfile(nextProfile);
+      setSavedProfile(nextProfile);
+      setAirtableStatus(nextAirtableStatus);
+      toast(`Imported config and ${snippets} snippets.`);
+    } catch (e) {
+      const msg = e instanceof Error && e.message === 'bad_json'
+        ? 'That file is not valid JSON.'
+        : toDuxError(e).message;
+      toast(msg, 'error');
+    } finally {
+      if (importRef.current) importRef.current.value = '';
+      setImportBusy(false);
+    }
+  }
+
+  function pickImportFile() {
+    if (hasPendingChanges && !window.confirm('You have unsaved changes. Importing will replace current config and snippets. Continue?')) return;
+    importRef.current?.click();
+  }
+
   return (
     <div className="flex flex-col gap-3 pt-2">
       {settings && (
@@ -373,6 +435,31 @@ export function SettingsTab({ settings, onSettings }: Props) {
             </div>
           </div>
         )}
+      </Card>
+
+      <Card title="Data portability">
+        <p className="mb-2 text-xs text-muted">
+          Export/import moves your DUX setup across browsers. Includes non-secret settings, profile, and snippets.
+          API keys and the Airtable token are never included.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => void exportConfig()} disabled={exportBusy || importBusy} icon={<FileDown size={16} />}>
+            {exportBusy ? 'Exporting…' : 'Export config'}
+          </Button>
+          <Button variant="secondary" onClick={pickImportFile} disabled={importBusy || exportBusy} icon={<FileUp size={16} />}>
+            {importBusy ? 'Importing…' : 'Import config'}
+          </Button>
+          <input
+            ref={importRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void importConfig(file);
+            }}
+          />
+        </div>
       </Card>
 
       <div className="sticky bottom-0 z-10 rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-2 backdrop-blur-md">

@@ -125,6 +125,16 @@ export const SettingsSchema = z.object({
       language: z.string().default('English'),
     })
     .prefault({}),
+  writePreferences: z
+    .object({
+      tone: z.enum(['Professional', 'Warm', 'Confident', 'Concise']).default('Professional'),
+      length: z.enum(['Short', 'Standard', 'Detailed']).default('Standard'),
+      /** "provider:modelId"; empty = use default model from settings. */
+      model: z.string().default(''),
+      additionalInstructions: z.string().default(''),
+      maxChars: z.number().int().min(200).max(10000).default(800),
+    })
+    .prefault({}),
   airtable: z
     .object({
       enabled: z.boolean().default(false),

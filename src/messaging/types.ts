@@ -38,6 +38,9 @@ export interface MessageMap {
   'settings.update': { req: Partial<Settings>; res: Settings };
   'profile.get': { req: void; res: Profile };
   'profile.save': { req: Partial<Profile>; res: Profile };
+  /** Export/import non-secret config for moving setup to another browser. */
+  'config.export': { req: void; res: { version: 1; exportedAt: string; settings: Settings; profile: Profile; snippets: Snippet[] } };
+  'config.import': { req: { bundle: unknown }; res: { snippets: number } };
   /** Which secrets exist. Values are never sent to the UI. */
   'secrets.status': { req: void; res: SecretsStatus };
   'secrets.set': { req: Partial<Secrets>; res: void };

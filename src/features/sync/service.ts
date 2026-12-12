@@ -70,9 +70,37 @@ export function configFromRows(rows: AirtableRecord[], current: Settings): { pro
   // Empty cells count as missing, so an empty Airtable row never wipes local text.
   const byKey = new Map(rows.filter((r) => String(r.fields.Value ?? '').trim()).map((r) => [String(r.fields.Key ?? '').trim(), r]));
   const has = (k: string) => byKey.has(k);
+  const parseTextArray = (k: string): string[] | undefined => {
+    const parsed = json<unknown>(byKey.get(k), undefined);
+    return Array.isArray(parsed) ? parsed.map(String) : undefined;
+  };
+  const parseBoolean = (k: string): boolean | undefined => {
+    const raw = byKey.get(k);
+    if (!raw) return undefined;
+    const value = String(raw.fields.Value ?? '').trim().toLowerCase();
+    if (value === 'true' || value === '1') return true;
+    if (value === 'false' || value === '0') return false;
+    return undefined;
+  };
+  const parseNumber = (k: string): number | undefined => {
+    const raw = byKey.get(k);
+    if (!raw) return undefined;
+    const n = Number(String(raw.fields.Value ?? '').trim());
+    return Number.isFinite(n) ? n : undefined;
+  };
+
   const profile: Partial<Profile> = {};
   if (has('resume_text')) profile.resumeText = String(byKey.get('resume_text')!.fields.Value ?? '');
   if (has('about_me_text')) profile.aboutMeText = String(byKey.get('about_me_text')!.fields.Value ?? '');
+  if (has('full_name')) profile.fullName = String(byKey.get('full_name')!.fields.Value ?? '');
+  if (has('sign_off')) profile.signOff = String(byKey.get('sign_off')!.fields.Value ?? '');
+  if (has('phone')) profile.phone = String(byKey.get('phone')!.fields.Value ?? '');
+  if (has('email')) profile.email = String(byKey.get('email')!.fields.Value ?? '');
+  if (has('address')) profile.address = String(byKey.get('address')!.fields.Value ?? '');
+  const targetRoles = parseTextArray('target_roles');
+  if (targetRoles) profile.targetRoles = targetRoles;
+  const dealBreakers = parseTextArray('deal_breakers');
+  if (dealBreakers) profile.dealBreakers = dealBreakers;
   const samples = json<unknown>(byKey.get('style_samples'), undefined);
   if (Array.isArray(samples)) profile.styleSamples = samples.map(String).slice(0, 3);
   const banned = json<unknown>(byKey.get('banned_phrases'), undefined);
@@ -81,13 +109,25 @@ export function configFromRows(rows: AirtableRecord[], current: Settings): { pro
   const settings: Partial<Settings> = {};
   const letterDefaults = json<Settings['letterDefaults'] | undefined>(byKey.get('letter_defaults'), undefined);
   if (letterDefaults && typeof letterDefaults === 'object') settings.letterDefaults = { ...current.letterDefaults, ...letterDefaults };
+  const writePreferences = json<Settings['writePreferences'] | undefined>(byKey.get('write_preferences'), undefined);
+  if (writePreferences && typeof writePreferences === 'object') settings.writePreferences = { ...current.writePreferences, ...writePreferences };
   const autofill = json<Settings['autofill'] | undefined>(byKey.get('autofill'), undefined);
   if (autofill && typeof autofill === 'object') settings.autofill = { ...current.autofill, ...autofill };
+  const airtable = json<Settings['airtable'] | undefined>(byKey.get('airtable_settings'), undefined);
+  if (airtable && typeof airtable === 'object') settings.airtable = { ...current.airtable, ...airtable };
   const models = json<{ defaultModel?: string; ai?: unknown }>(byKey.get('models'), {});
   // Older rows have no "ai" block; an invalid one is ignored so the local model lists stay intact.
   const ai = AiSettingsSchema.safeParse(models.ai);
   if (models.ai && ai.success) settings.ai = ai.data;
   if (typeof models.defaultModel === 'string' && models.defaultModel) settings.defaultModel = models.defaultModel;
+  if (has('theme')) {
+    const theme = String(byKey.get('theme')!.fields.Value ?? '').trim();
+    if (theme === 'system' || theme === 'light' || theme === 'dark') settings.theme = theme;
+  }
+  const compact = parseBoolean('compact');
+  if (compact !== undefined) settings.compact = compact;
+  const weeklyGoal = parseNumber('weekly_goal');
+  if (weeklyGoal !== undefined) settings.weeklyGoal = Math.max(0, Math.trunc(weeklyGoal));
   return { profile, settings };
 }
 
@@ -95,10 +135,22 @@ export function configToRows(profile: Profile, settings: Settings): Array<{ key:
   return [
     { key: 'resume_text', value: profile.resumeText, type: 'text' },
     { key: 'about_me_text', value: profile.aboutMeText, type: 'text' },
+    { key: 'full_name', value: profile.fullName, type: 'text' },
+    { key: 'sign_off', value: profile.signOff, type: 'text' },
+    { key: 'phone', value: profile.phone, type: 'text' },
+    { key: 'email', value: profile.email, type: 'text' },
+    { key: 'address', value: profile.address, type: 'text' },
+    { key: 'target_roles', value: JSON.stringify(profile.targetRoles), type: 'json' },
+    { key: 'deal_breakers', value: JSON.stringify(profile.dealBreakers), type: 'json' },
     { key: 'style_samples', value: JSON.stringify(profile.styleSamples), type: 'json' },
     { key: 'banned_phrases', value: JSON.stringify(profile.bannedPhrases), type: 'json' },
     { key: 'letter_defaults', value: JSON.stringify(settings.letterDefaults), type: 'json' },
+    { key: 'write_preferences', value: JSON.stringify(settings.writePreferences), type: 'json' },
     { key: 'autofill', value: JSON.stringify(settings.autofill), type: 'json' },
+    { key: 'airtable_settings', value: JSON.stringify(settings.airtable), type: 'json' },
+    { key: 'theme', value: settings.theme, type: 'text' },
+    { key: 'compact', value: JSON.stringify(settings.compact), type: 'json' },
+    { key: 'weekly_goal', value: JSON.stringify(settings.weeklyGoal), type: 'json' },
     // Model lists, parameters and prices only; API keys never leave this browser (spec section 10).
     { key: 'models', value: JSON.stringify({ defaultModel: settings.defaultModel, ai: settings.ai }), type: 'json' },
   ];

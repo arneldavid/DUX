@@ -16,6 +16,60 @@ import { FieldRow, SOURCE_LABEL, Warnings } from './CapturePreview';
 
 const WORK_OPTIONS = ['', 'Remote', 'Hybrid', 'On-site'] as const;
 const EMPTY: WriteDraft = WriteDraftSchema.parse({});
+type WritePreferences = Settings['writePreferences'];
+
+const pickWritePreferences = (d: WriteDraft): WritePreferences => ({
+  tone: d.letterOptions.tone,
+  length: d.letterOptions.length,
+  model: d.letterOptions.model,
+  additionalInstructions: d.letterOptions.emphasis,
+  maxChars: d.letterOptions.maxChars ?? 800,
+});
+
+const sameWritePreferences = (a: WritePreferences, b: WritePreferences): boolean => (
+  a.tone === b.tone
+  && a.length === b.length
+  && a.model === b.model
+  && a.additionalInstructions === b.additionalInstructions
+  && a.maxChars === b.maxChars
+);
+
+const applyWritePreferences = (d: WriteDraft, prefs: WritePreferences): WriteDraft => ({
+  ...d,
+  letterOptions: {
+    ...d.letterOptions,
+    tone: prefs.tone,
+    length: prefs.length,
+    model: prefs.model,
+    emphasis: prefs.additionalInstructions,
+    maxChars: prefs.maxChars,
+  },
+});
+
+const hasApplicationSpecificContent = (d: WriteDraft): boolean => {
+  const hasJob = !!(
+    d.job
+    || d.savedApplicationId
+    || d.jobForm.roleTitle.trim()
+    || d.jobForm.company.trim()
+    || d.jobForm.location.trim()
+    || d.jobForm.workType
+    || d.jobForm.companyWebsite.trim()
+    || d.jobForm.companyProfileUrl.trim()
+    || (d.jobForm.description ?? '').trim()
+    || (d.jobForm.jobUrl ?? '').trim()
+  );
+  const hasRecruiter = !!(
+    d.recruiter
+    || d.companyPage
+    || d.recruiterForm.name.trim()
+    || d.recruiterForm.title.trim()
+    || d.recruiterForm.profileUrl.trim()
+    || d.companySummary.trim()
+  );
+  const hasLetter = !!(d.letterText.trim() || d.shortMessage.trim() || d.letterVersions.length || d.letterUsage);
+  return hasJob || hasRecruiter || hasLetter;
+};
 
 export function WriteTab({ page }: { page: PageInfo | null }) {
   const toast = useToast();
@@ -29,6 +83,8 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const [displayLetter, setDisplayLetter] = useState('');
   const [settings, setSettings] = useState<Settings | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const writePrefsHydrated = useRef(false);
+  const lastWritePrefs = useRef<WritePreferences | null>(null);
 
   // Model list comes from Settings; refresh it when the user edits models there.
   useEffect(() => {
@@ -56,6 +112,38 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   useEffect(() => {
     setDisplayLetter(draft.letterText);
   }, [draft.letterText]);
+
+  // Fresh draft: use saved Write preferences (portable through export/import and Airtable Config sync).
+  useEffect(() => {
+    if (!loaded || !settings || writePrefsHydrated.current) return;
+    writePrefsHydrated.current = true;
+    if (hasApplicationSpecificContent(draft)) return;
+    const current = pickWritePreferences(draft);
+    if (sameWritePreferences(current, settings.writePreferences)) return;
+    update(applyWritePreferences(draft, settings.writePreferences));
+  }, [loaded, settings, draft]);
+
+  // Keep settings.writePreferences in sync with card 4 edits.
+  useEffect(() => {
+    if (!loaded || !settings) return;
+    const current = pickWritePreferences(draft);
+    if (!lastWritePrefs.current) {
+      lastWritePrefs.current = current;
+      return;
+    }
+    if (sameWritePreferences(current, lastWritePrefs.current)) return;
+    lastWritePrefs.current = current;
+    if (sameWritePreferences(current, settings.writePreferences)) return;
+    void send('settings.update', { writePreferences: current }).then(setSettings).catch(() => {});
+  }, [
+    loaded,
+    settings,
+    draft.letterOptions.tone,
+    draft.letterOptions.length,
+    draft.letterOptions.model,
+    draft.letterOptions.emphasis,
+    draft.letterOptions.maxChars,
+  ]);
 
   // Save edits shortly after they happen so nothing is lost if the panel closes.
   function update(next: WriteDraft) {
@@ -297,7 +385,26 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             {busy === 'job' ? 'Capturing…' : job ? 'Recapture' : 'Capture job'}
           </Button>
           {hasJobContent && (
-            <Button variant="ghost" icon={<RotateCcw size={18} />} onClick={() => { update(EMPTY); setError(null); toast('Started a new application.'); }}>
+            <Button
+              variant="ghost"
+              icon={<RotateCcw size={18} />}
+              onClick={() => {
+                const keep = pickWritePreferences(draft);
+                update({
+                  ...EMPTY,
+                  letterOptions: {
+                    ...EMPTY.letterOptions,
+                    tone: keep.tone,
+                    length: keep.length,
+                    model: keep.model,
+                    emphasis: keep.additionalInstructions,
+                    maxChars: keep.maxChars,
+                  },
+                });
+                setError(null);
+                toast('Started a new application.');
+              }}
+            >
               New application
             </Button>
           )}

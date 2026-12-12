@@ -119,6 +119,23 @@ describe('config rows', () => {
     const { profile } = configFromRows(rows, SettingsSchema.parse({}));
     expect(profile).toEqual({ resumeText: 'My resume' });
   });
+
+  it('reads extended non-secret profile/settings rows', () => {
+    const rows = [
+      { id: '1', fields: { Key: 'full_name', Value: 'Jane Doe' } },
+      { id: '2', fields: { Key: 'target_roles', Value: '["Frontend","Platform"]' } },
+      { id: '3', fields: { Key: 'write_preferences', Value: '{"length":"Detailed","additionalInstructions":"Use concise language","maxChars":1200}' } },
+      { id: '4', fields: { Key: 'theme', Value: 'dark' } },
+      { id: '5', fields: { Key: 'weekly_goal', Value: '22' } },
+    ];
+    const { profile, settings } = configFromRows(rows, SettingsSchema.parse({}));
+    expect(profile).toMatchObject({ fullName: 'Jane Doe', targetRoles: ['Frontend', 'Platform'] });
+    expect(settings).toMatchObject({
+      theme: 'dark',
+      weeklyGoal: 22,
+      writePreferences: { length: 'Detailed', additionalInstructions: 'Use concise language', maxChars: 1200 },
+    });
+  });
 });
 
 describe('syncWithAirtable', () => {

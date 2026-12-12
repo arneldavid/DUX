@@ -121,3 +121,11 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 7. **Unreadable rows aren't deletions.** A row that exists but can't be read leaves the matching DUX record untouched. If more than half of a table's rows (3 or more) can't be read, the sync stops, because that usually means renamed columns.
 8. **First sync keeps local values.** A key counts as filled in DUX when it differs from the default; those are kept and uploaded, the rest come from Airtable. A browser with any record that has an Airtable record ID isn't treated as a first sync, so updating DUX doesn't overwrite local settings.
 
+## 2026-12-12 - Config portability and phrase enforcement
+
+1. **New application keeps card-4 preferences.** User asked to avoid retyping Generate-letter settings every time. New application now clears only job/application-specific content and keeps tone, length, model, additional instructions, and max characters.
+2. **Write preferences are persisted in settings.** These values are now stored in non-secret settings (`writePreferences`) so they can travel through export/import and Airtable Config sync.
+3. **Export/import scope includes snippets.** The user wanted setup portability between browsers. The config transfer bundle includes non-secret settings + profile + snippets, but excludes secrets (API keys and Airtable token) by design.
+4. **Phrase blocking is exact and case-insensitive.** "Phrases to avoid" now has active enforcement: when a generated/revised letter still contains a blocked phrase, DUX runs one automatic rewrite pass to remove exact phrase matches. This keeps behavior predictable and avoids aggressive semantic rewrites.
+5. **Airtable Config sync expanded via row keys, not schema changes.** Config table columns stay `Key`, `Value`, `Type`, `Updated`; new behavior is represented by additional keys (for example `write_preferences`, `full_name`, `theme`, `weekly_goal`). This avoids structural table migrations.
+

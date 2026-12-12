@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-12 - Write settings portability and config transfer
+
+### Fixed
+- **Write → New application** no longer resets card-4 generation preferences. It now keeps tone, length, model, additional instructions, and max characters.
+- **Phrases to avoid** are now enforced after generation/revision with exact-phrase (case-insensitive) checking, so blocked phrases are actively removed instead of being only prompt guidance.
+
+### Added
+- **Settings → Data portability** with **Export config** and **Import config**.
+- Export/import bundle includes non-secret settings, profile data, and snippets for moving setup to another browser.
+
+### Changed
+- Airtable Config sync now covers all non-secret config rows used by DUX (including write preferences and profile fields such as full name/sign-off/contact text).
+- API keys and Airtable token remain local-only and are still excluded from export/import and Airtable Config.
+
 ## 2026-12-12 - Two-way Airtable sync
 
 ### Fixed

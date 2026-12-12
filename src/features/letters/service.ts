@@ -47,6 +47,56 @@ export function hasRealBody(raw: string, profile: Profile): boolean {
   return body.length >= 120 && words >= 20;
 }
 
+const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const normalizedBannedPhrases = (profile: Profile): string[] =>
+  profile.bannedPhrases.map((p) => p.trim()).filter(Boolean);
+
+/** Exact phrase match (case-insensitive), allowing whitespace differences inside the phrase. */
+export function hasBannedPhrase(text: string, phrase: string): boolean {
+  const p = phrase.trim();
+  if (!p) return false;
+  return new RegExp(escapeRx(p).replace(/\s+/g, '\\s+'), 'i').test(text);
+}
+
+async function enforceBannedPhrases(
+  run: ModelRun,
+  profile: Profile,
+  draft: WriteDraft,
+  options: LetterOptions,
+  letterText: string,
+  fallbackGreeting: string,
+): Promise<{ text: string; usage: AiResponse[] }> {
+  const banned = normalizedBannedPhrases(profile);
+  if (!banned.length || !banned.some((p) => hasBannedPhrase(letterText, p))) return { text: letterText, usage: [] };
+
+  const maxChars = maxCharsOrDefault(options.maxChars);
+  const budget = bodyBudget(maxChars, profile, draft.includeSignOff);
+  const current = stripSignOff(cleanModelText(letterText), profile);
+  const instruction = [
+    'Rewrite this letter so none of these exact phrases appear (case-insensitive):',
+    ...banned.map((p) => `- ${p}`),
+    'Keep all facts and intent the same, and replace only those phrases with natural alternatives.',
+  ].join('\n');
+
+  const out = await completeLetter(
+    run,
+    profile,
+    buildRevisionSystemPrompt(profile, options, budget),
+    buildRevisionUserPrompt(draft, options, current, instruction),
+    'Your previous answer still used blocked phrases or was incomplete. Return the full revised letter with those phrases removed. No sign-off.',
+  );
+
+  const rewritten = finalizeLetter(out.text, profile, {
+    includeSignOff: draft.includeSignOff,
+    maxChars,
+    fallbackGreeting,
+  });
+  if (banned.some((p) => hasBannedPhrase(rewritten, p))) {
+    throw new DuxError('bad_request', 'The generated letter still includes a blocked phrase. Try again or adjust Phrases to avoid.');
+  }
+  return { text: rewritten, usage: out.usage };
+}
+
 /** Calls the model, and retries once with a firmer note when the output has no usable body. */
 async function completeLetter(run: ModelRun, profile: Profile, system: string, user: string, retryNote: string) {
   const req = requestFor(run, system, user);
@@ -84,12 +134,14 @@ export async function generateLetter(run: ModelRun, profile: Profile, draft: Wri
     buildLetterUserPrompt(draft, options),
     'Your previous answer was incomplete. Write the full letter now: a greeting line, then two or three body paragraphs with evidence from the resume, then one closing sentence. No sign-off.',
   );
-  const text = finalizeLetter(out.text, profile, {
+  const fallbackGreeting = defaultGreeting(draft.recruiterForm.name);
+  const finalized = finalizeLetter(out.text, profile, {
     includeSignOff: draft.includeSignOff,
     maxChars,
-    fallbackGreeting: defaultGreeting(draft.recruiterForm.name),
+    fallbackGreeting,
   });
-  return result(run, text, out.usage);
+  const enforced = await enforceBannedPhrases(run, profile, draft, options, finalized, fallbackGreeting);
+  return result(run, enforced.text, [...out.usage, ...enforced.usage]);
 }
 
 /**
@@ -118,12 +170,14 @@ export async function reviseLetter(
     buildRevisionUserPrompt(draft, options, current, request),
     'Your previous answer was not a complete letter. Return the entire revised letter (greeting line and all body paragraphs) with the requested change applied. No sign-off.',
   );
-  const text = finalizeLetter(out.text, profile, {
+  const fallbackGreeting = splitGreeting(current).greeting || defaultGreeting(draft.recruiterForm.name);
+  const finalized = finalizeLetter(out.text, profile, {
     includeSignOff: draft.includeSignOff,
     maxChars,
-    fallbackGreeting: splitGreeting(current).greeting || defaultGreeting(draft.recruiterForm.name),
+    fallbackGreeting,
   });
-  return result(run, text, out.usage);
+  const enforced = await enforceBannedPhrases(run, profile, draft, options, finalized, fallbackGreeting);
+  return result(run, enforced.text, [...out.usage, ...enforced.usage]);
 }
 
 export async function shortMessage(run: ModelRun, profile: Profile, letterText: string): Promise<LetterResult> {

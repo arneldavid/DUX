@@ -20,7 +20,17 @@ import { canAutofillUrl, materializeStarterSnippets, reorderSnippets, sortSnippe
 import { airtableTestConnection } from '../services/airtable';
 import { syncWithAirtable } from '../features/sync/service';
 import { reconcile } from '../features/sync/merge';
-import { AiSettingsSchema, SNIPPET_CATEGORIES, type Application, type Secrets, type Settings, type Snippet } from '../storage/schema';
+import {
+  AiSettingsSchema,
+  ProfileSchema,
+  SettingsSchema,
+  SnippetSchema,
+  SNIPPET_CATEGORIES,
+  type Application,
+  type Secrets,
+  type Settings,
+  type Snippet,
+} from '../storage/schema';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
 export default defineBackground(() => {
@@ -73,6 +83,13 @@ export default defineBackground(() => {
   const SNIPPET_MENU_ROOT = 'dux-snippets-root';
   const SNIPPET_MENU_PREFIX = 'dux-snippet:';
   const AIRTABLE_META_KEY = 'dux:airtable-meta';
+  const ConfigBundleSchema = z.object({
+    version: z.literal(1),
+    exportedAt: z.string(),
+    settings: SettingsSchema,
+    profile: ProfileSchema,
+    snippets: z.array(SnippetSchema),
+  });
   const AirtableMetaSchema = z.object({
     month: z.string().default(() => new Date().toISOString().slice(0, 7)),
     callsThisMonth: z.number().int().min(0).default(0),
@@ -272,6 +289,37 @@ export default defineBackground(() => {
       const saved = await profile.save(p);
       await markConfigDirty();
       return saved;
+    },
+    'config.export': async () => ConfigBundleSchema.parse({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings: await settings.get(),
+      profile: await profile.get(),
+      snippets: sortSnippets(await snippets.list()),
+    }),
+    'config.import': async ({ bundle }) => {
+      const parsed = ConfigBundleSchema.safeParse(bundle);
+      if (!parsed.success) {
+        throw new DuxError('bad_request', 'Config file is invalid or unsupported. Export again from DUX and try once more.');
+      }
+      const data = parsed.data;
+
+      const previousSnippets = await snippets.list();
+      const importedIds = new Set(data.snippets.map((s) => s.id));
+      for (const old of previousSnippets) {
+        if (!importedIds.has(old.id)) await rememberDeleted('deletedSnippets', old.airtableRecordId);
+      }
+
+      await settings.update(data.settings);
+      await profile.save(data.profile);
+      await markConfigDirty();
+
+      const syncState = (await settings.get()).airtable.enabled ? 'pending' : 'local-only';
+      const now = new Date().toISOString();
+      await snippets.replaceAll(data.snippets.map((s) => ({ ...s, updatedAt: now, syncState })));
+      await refreshSnippetContextMenus();
+
+      return { snippets: data.snippets.length };
     },
     'secrets.status': async () => {
       const s = await secrets.get();
