@@ -11,6 +11,8 @@ export const STORAGE_KEYS = {
   applications: 'dux:applications',
   snippets: 'dux:snippets',
   writeDraft: 'dux:write-draft',
+  /** Browser-only UI preferences (never synced to Airtable or exported). */
+  localPrefs: 'dux:local-prefs',
 } as const;
 
 export const CAPTURE_MAX_CHARS_DEFAULT = 12_000;

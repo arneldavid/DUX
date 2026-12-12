@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Crosshair, ExternalLink, History, RefreshCw, RotateCcw, Sparkles, Undo2, UserRound } from 'lucide-react';
+import { Bell, BellOff, Crosshair, Eraser, ExternalLink, Globe, History, RefreshCw, RotateCcw, Send, Sparkles, Undo2, UserRound, WandSparkles } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
 import { requestSiteAccess } from '../siteAccess';
@@ -11,11 +11,15 @@ import { STORAGE_KEYS } from '../../../shared/constants';
 import { findModel, listModelOptions, resolveModel } from '../../../shared/models';
 import { PROVIDERS, PROVIDER_INFO } from '../../../shared/providers';
 import { APPLIED_VIA, type Application, type Settings } from '../../../storage/schema';
-import { Button, Card, Toggle, useToast } from '../../../ui/components';
+import { LETTER_MAX_CHARS, clampLetterMaxChars, wordsForChars } from '../../../features/letters/types';
+import { Button, Card, CopyButton, IconButton, SectionLabel, Toggle, UrlField, openInNewTab, useToast } from '../../../ui/components';
 import type { PageInfo } from '../usePageInfo';
 import { FieldRow, SOURCE_LABEL, Warnings } from './CapturePreview';
 
 const WORK_OPTIONS = ['', 'Remote', 'Hybrid', 'On-site'] as const;
+/** Shown one after another on the Generate button so it is clear the AI is working. */
+const GENERATE_STEPS = ['Reading the job…', 'Matching your experience…', 'Writing your letter…', 'Polishing the wording…'];
+const REVISE_STEPS = ['Reading your request…', 'Rewriting…', 'Polishing the wording…'];
 const EMPTY: WriteDraft = WriteDraftSchema.parse({});
 type WritePreferences = Settings['writePreferences'];
 
@@ -24,7 +28,7 @@ const pickWritePreferences = (d: WriteDraft): WritePreferences => ({
   length: d.letterOptions.length,
   model: d.letterOptions.model,
   additionalInstructions: d.letterOptions.emphasis,
-  maxChars: d.letterOptions.maxChars ?? 800,
+  maxChars: clampLetterMaxChars(d.letterOptions.maxChars),
 });
 
 const sameWritePreferences = (a: WritePreferences, b: WritePreferences): boolean => (
@@ -43,7 +47,7 @@ const applyWritePreferences = (d: WriteDraft, prefs: WritePreferences): WriteDra
     length: prefs.length,
     model: prefs.model,
     emphasis: prefs.additionalInstructions,
-    maxChars: prefs.maxChars,
+    maxChars: clampLetterMaxChars(prefs.maxChars),
   },
 });
 
@@ -94,6 +98,10 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const [saveCompanyWebsite, setSaveCompanyWebsite] = useState('');
   const [saveMissingFields, setSaveMissingFields] = useState<ImportantSaveField[]>([]);
   const [saveSubmitting, setSaveSubmitting] = useState(false);
+  /** What the user is typing in Max characters; only checked and corrected when they leave the field. */
+  const [maxCharsText, setMaxCharsText] = useState('');
+  const [busyStep, setBusyStep] = useState(0);
+  const [notifyOnResult, setNotifyOnResult] = useState(true);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const writePrefsHydrated = useRef(false);
   const lastWritePrefs = useRef<WritePreferences | null>(null);
@@ -113,17 +121,32 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     void send('draft.get').then((d) => {
       const fixed = {
         ...d,
-        letterOptions: (d.letterOptions.maxChars ?? 0) <= 0 ? { ...d.letterOptions, maxChars: 800 } : d.letterOptions,
+        letterOptions: { ...d.letterOptions, maxChars: clampLetterMaxChars(d.letterOptions.maxChars) },
         letterVersions: d.letterVersions.slice(-MAX_LETTER_HISTORY),
       };
       setDraft(fixed);
       void send('draft.save', fixed).catch(() => {});
     }).finally(() => setLoaded(true));
+    void send('prefs.get').then((p) => setNotifyOnResult(p.notifyOnResult)).catch(() => {});
   }, []);
 
   useEffect(() => {
     setDisplayLetter(draft.letterText);
   }, [draft.letterText]);
+
+  // Keep the Max characters box in step with the saved value (load, New application, synced preferences).
+  useEffect(() => {
+    setMaxCharsText(String(clampLetterMaxChars(draft.letterOptions.maxChars)));
+  }, [draft.letterOptions.maxChars]);
+
+  // Cycle the busy label while the AI works.
+  useEffect(() => {
+    if (!letterBusy) return;
+    setBusyStep(0);
+    const steps = letterBusy === 'generate' ? GENERATE_STEPS : REVISE_STEPS;
+    const timer = setInterval(() => setBusyStep((s) => Math.min(s + 1, steps.length - 1)), 2600);
+    return () => clearInterval(timer);
+  }, [letterBusy]);
 
   // Fresh draft: use saved Write preferences (portable through export/import and Airtable Config sync).
   useEffect(() => {
@@ -327,16 +350,42 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     toast('Earlier version restored.');
   }
 
-  async function copyText(text: string) {
-    await navigator.clipboard.writeText(text);
-    toast('Copied.');
+  /** Checks the typed Max characters only once the user is done typing (blur or Enter). */
+  function commitMaxChars() {
+    const next = clampLetterMaxChars(maxCharsText);
+    setMaxCharsText(String(next));
+    if (next !== draft.letterOptions.maxChars) update({ ...draft, letterOptions: { ...draft.letterOptions, maxChars: next } });
   }
 
-  function openInNewTab(raw: string) {
-    const url = raw.trim();
-    if (!url) return;
-    const finalUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    void chrome.tabs.create({ url: finalUrl });
+  /** Empties the result box. History is kept, and the toast offers Undo. */
+  function clearResult() {
+    const before = draft;
+    setDisplayLetter('');
+    update({ ...draft, letterText: '', shortMessage: '', letterUsage: null });
+    toast('Result cleared.', 'success', {
+      label: 'Undo',
+      onClick: () => {
+        setDisplayLetter(before.letterText);
+        update(before);
+      },
+    });
+  }
+
+  function clearCompanySummary() {
+    const before = draft.companySummary;
+    update({ ...draft, companySummary: '' });
+    toast('Company summary cleared.', 'success', { label: 'Undo', onClick: () => setDraft((d) => { const next = { ...d, companySummary: before }; void send('draft.save', next).catch(() => {}); return next; }) });
+  }
+
+  async function toggleNotify(v: boolean) {
+    setNotifyOnResult(v);
+    try {
+      const saved = await send('prefs.update', { notifyOnResult: v });
+      setNotifyOnResult(saved.notifyOnResult);
+    } catch (e) {
+      setNotifyOnResult(!v);
+      toast(toDuxError(e).message, 'error');
+    }
   }
 
   async function saveToTracker(save?: {
@@ -470,89 +519,103 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const selectedModel = settings ? resolveModel(settings.ai, draft.letterOptions.model, settings.defaultModel) : undefined;
   const onCompanySite = !!(page?.url && draft.jobForm.companyWebsite && sameCompanySite(page.url, draft.jobForm.companyWebsite));
   const canSaveToTracker = !!(draft.jobForm.company.trim() && draft.jobForm.roleTitle.trim());
+  const maxChars = clampLetterMaxChars(draft.letterOptions.maxChars);
+  const typedMaxChars = Number(maxCharsText);
+  const maxCharsOutOfRange = maxCharsText !== '' && (typedMaxChars < LETTER_MAX_CHARS.min || typedMaxChars > LETTER_MAX_CHARS.max);
+  const generating = letterBusy === 'generate';
+  const busySteps = letterBusy === 'refine' ? REVISE_STEPS : GENERATE_STEPS;
+  const letterWords = displayLetter.trim() ? displayLetter.trim().split(/\s+/).length : 0;
+  const overLimit = displayLetter.length > maxChars;
   if (!loaded) return <div className="mt-4 h-24 animate-pulse rounded-2xl bg-neutral" aria-label="Loading" />;
 
   return (
     <div className="flex flex-col gap-3 pb-24 pt-2">
-      <Card title="1. Job post">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => capture('job')} disabled={!!jobHint || busy !== null} icon={job ? <RefreshCw size={18} /> : <Crosshair size={18} />}>
-            {busy === 'job' ? 'Capturing…' : job ? 'Recapture' : 'Capture job'}
+      <Card
+        step={1}
+        title="Job post"
+        subtitle={job ? 'Check and edit the captured details.' : 'Capture the job you are viewing, or type the details by hand.'}
+        action={hasJobContent && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<RotateCcw size={14} />}
+            title="Clear this job and start a new one (your generate settings are kept)"
+            onClick={() => {
+              const keep = pickWritePreferences(draft);
+              update({
+                ...EMPTY,
+                letterOptions: {
+                  ...EMPTY.letterOptions,
+                  tone: keep.tone,
+                  length: keep.length,
+                  model: keep.model,
+                  emphasis: keep.additionalInstructions,
+                  maxChars: keep.maxChars,
+                },
+              });
+              setError(null);
+              toast('Started a new application.');
+            }}
+          >
+            New
           </Button>
-          {hasJobContent && (
-            <Button
-              variant="ghost"
-              icon={<RotateCcw size={18} />}
-              onClick={() => {
-                const keep = pickWritePreferences(draft);
-                update({
-                  ...EMPTY,
-                  letterOptions: {
-                    ...EMPTY.letterOptions,
-                    tone: keep.tone,
-                    length: keep.length,
-                    model: keep.model,
-                    emphasis: keep.additionalInstructions,
-                    maxChars: keep.maxChars,
-                  },
-                });
-                setError(null);
-                toast('Started a new application.');
-              }}
-            >
-              New application
-            </Button>
-          )}
-        </div>
-        {jobHint && <p className="mt-2 text-xs text-muted">{jobHint}</p>}
+        )}
+      >
+        <Button
+          block
+          onClick={() => capture('job')}
+          disabled={!!jobHint}
+          loading={busy === 'job'}
+          icon={job ? <RefreshCw size={18} /> : <Crosshair size={18} />}
+        >
+          {busy === 'job' ? 'Capturing…' : job ? 'Recapture job' : 'Capture job'}
+        </Button>
+        {jobHint && <p className="mt-2 text-center text-xs text-muted">{jobHint}</p>}
         {error && (
-          <div role="alert" className="mt-2 flex flex-col items-start gap-2">
+          <div role="alert" className="mt-3 flex flex-col items-start gap-2 rounded-xl border border-danger/25 bg-danger/10 p-3">
             <p className="text-sm text-danger">{error.message}</p>
             {error.needsAccess && page?.domain && (
-              <Button variant="secondary" onClick={() => allowAndRetry(error.kind)}>
+              <Button variant="secondary" size="sm" onClick={() => allowAndRetry(error.kind)}>
                 Allow DUX on {page.domain}
               </Button>
             )}
           </div>
         )}
 
-        <p className="mt-3 text-xs text-muted">
-          {job ? 'Check and edit the captured details.' : 'Not on LinkedIn or a job page? Type or paste the job details below instead.'}
-        </p>
-        <div className="mt-3 flex flex-col gap-3">
+        <div className="mt-4 flex flex-col gap-3">
           {job && <Warnings items={job.warnings} />}
           <FieldRow label="Role" value={jobForm.roleTitle} source={job?.fields.roleTitle?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, roleTitle: v } })} />
           <FieldRow label="Company" value={jobForm.company} source={job?.fields.company?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, company: v } })} />
-          <FieldRow label="Location" value={jobForm.location} source={job?.fields.location?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, location: v } })} />
-          <div>
-            <label htmlFor="f-work-type" className="mb-1 block text-xs font-medium text-muted">Work type</label>
-            <select
-              id="f-work-type"
-              value={jobForm.workType}
-              onChange={(e) => update({ ...draft, jobForm: { ...jobForm, workType: e.target.value as typeof jobForm.workType } })}
-              className="h-10 w-full rounded-xl bg-field px-3 text-sm"
-            >
-              {WORK_OPTIONS.map((o) => <option key={o} value={o}>{o || 'Not set'}</option>)}
-            </select>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldRow label="Location" value={jobForm.location} source={job?.fields.location?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, location: v } })} />
+            <div>
+              <label htmlFor="f-work-type" className="mb-1 block text-xs font-medium text-muted">Work type</label>
+              <select
+                id="f-work-type"
+                value={jobForm.workType}
+                onChange={(e) => update({ ...draft, jobForm: { ...jobForm, workType: e.target.value as typeof jobForm.workType } })}
+                className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+              >
+                {WORK_OPTIONS.map((o) => <option key={o} value={o}>{o || 'Not set'}</option>)}
+              </select>
+            </div>
           </div>
-          <FieldRow label="Job page URL" value={jobUrlOf(draft)} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, jobUrl: v } })} />
-          <FieldRow label="Company website" value={jobForm.companyWebsite} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyWebsite: v } })} />
+
+          <SectionLabel>Links</SectionLabel>
+          <UrlField label="Job page URL" value={jobUrlOf(draft)} openLabel="Open job page" onChange={(v) => update({ ...draft, jobForm: { ...jobForm, jobUrl: v } })} />
+          <UrlField label="Company website" value={jobForm.companyWebsite} openLabel="Open company website" onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyWebsite: v } })} />
           {(job || jobForm.companyProfileUrl) && (
-            <FieldRow label="Company profile" value={jobForm.companyProfileUrl} source={job?.fields.companyLink?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyProfileUrl: v } })} />
+            <UrlField
+              label="Company profile"
+              value={jobForm.companyProfileUrl}
+              openLabel="Open company profile"
+              hint={job?.fields.companyLink?.source ? SOURCE_LABEL[job.fields.companyLink.source] : undefined}
+              onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyProfileUrl: v } })}
+            />
           )}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" onClick={() => openInNewTab(jobUrlOf(draft))} disabled={!jobUrlOf(draft).trim()} icon={<ExternalLink size={16} />}>
-              Open job page
-            </Button>
-            <Button variant="ghost" onClick={() => openInNewTab(jobForm.companyWebsite)} disabled={!jobForm.companyWebsite.trim()} icon={<ExternalLink size={16} />}>
-              Open company site
-            </Button>
-            <Button variant="ghost" onClick={() => openInNewTab(jobForm.companyProfileUrl)} disabled={!jobForm.companyProfileUrl.trim()} icon={<ExternalLink size={16} />}>
-              Open company profile
-            </Button>
-          </div>
+
           <div>
-            <div className="mb-1 flex items-center justify-between">
+            <div className="mb-1 flex items-center justify-between gap-2">
               <label htmlFor="f-job-description" className="text-xs font-medium text-muted">Job description</label>
               <span className="text-xs text-muted">
                 {jobWords.toLocaleString()} words
@@ -569,212 +632,274 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
               placeholder="Paste the job description here. This is what the AI reads to tailor your letter."
             />
             {job && jobForm.description !== undefined && jobForm.description !== job.mainText && (
-              <button
-                type="button"
-                className="mt-1 text-xs text-primary hover:underline"
+              <Button
+                variant="link"
+                size="sm"
+                icon={<Undo2 size={12} />}
                 onClick={() => update({ ...draft, jobForm: { ...jobForm, description: job.mainText } })}
               >
                 Reset to captured text
-              </button>
+              </Button>
             )}
           </div>
         </div>
       </Card>
 
-      <Card title="2. Extra details (optional)">
-        <p className="mb-3 text-xs text-muted">
-          Optional recruiter enrichment. Use this only when you want to capture recruiter name/title/profile.
-        </p>
+      <Card step={2} title="Recruiter" optional subtitle="Open the recruiter's LinkedIn profile, then capture it. Or type the details.">
         <Button
           variant="secondary"
+          block
           onClick={() => capture('recruiter')}
-          disabled={!!recHint || busy !== null}
+          disabled={!!recHint}
+          loading={busy === 'recruiter'}
           icon={<UserRound size={18} />}
         >
-          {busy === 'recruiter' ? 'Capturing…' : 'Capture recruiter details'}
+          {busy === 'recruiter' ? 'Capturing…' : recruiter ? 'Recapture recruiter' : 'Capture recruiter'}
         </Button>
-        {recHint && <p className="mt-2 text-xs text-muted">{recHint}</p>}
+        {recHint && <p className="mt-2 text-center text-xs text-muted">{recHint}</p>}
 
-        <div className="mt-4 flex flex-col gap-3">
-          <p className="text-xs font-medium text-muted">Recruiter details</p>
+        <div className="mt-4 grid grid-cols-2 gap-3">
           <FieldRow label="Name" value={recruiterForm.name} source={recruiter?.fields.name?.source} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, name: v } })} />
           <FieldRow label="Title" value={recruiterForm.title} source={recruiter?.fields.headline?.source} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, title: v } })} />
-          <FieldRow label="Profile URL" value={recruiterForm.profileUrl} onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, profileUrl: v } })} />
-          <div className="flex justify-start">
-            <Button
-              variant="ghost"
-              onClick={() => {
-                if (!recruiterForm.profileUrl.trim()) { toast('No recruiter profile URL yet.', 'error'); return; }
-                openInNewTab(recruiterForm.profileUrl);
-              }}
-              disabled={!recruiterForm.profileUrl.trim()}
-              icon={<ExternalLink size={16} />}
-            >
-              Go to recruiter profile
+        </div>
+        <div className="mt-3">
+          <UrlField label="Profile URL" value={recruiterForm.profileUrl} openLabel="Open recruiter profile" onChange={(v) => update({ ...draft, recruiterForm: { ...recruiterForm, profileUrl: v } })} />
+        </div>
+        {recruiter?.fields.currentCompany?.value && (
+          <p className="mt-2 text-xs text-muted">Current company: {recruiter.fields.currentCompany.value}</p>
+        )}
+      </Card>
+
+      <Card step={3} title="Company research" optional subtitle="Job capture often fills this already. For more, open the company's site (for example its About page) and summarize it.">
+        <div className="flex items-center gap-2 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
+          <Globe size={16} className="shrink-0 text-muted" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-xs" title={draft.jobForm.companyWebsite}>
+            {draft.jobForm.companyWebsite.trim() || <span className="text-muted">Add the company website in card 1</span>}
+          </span>
+          {onCompanySite && <span className="shrink-0 rounded-full bg-success/15 px-2 py-px text-[11px] font-medium text-success">You're here</span>}
+          <IconButton size="sm" label="Open company website" disabled={!draft.jobForm.companyWebsite.trim()} onClick={() => openInNewTab(draft.jobForm.companyWebsite)} className="border-transparent bg-transparent">
+            <ExternalLink size={14} strokeWidth={1.75} />
+          </IconButton>
+        </div>
+        <Button
+          variant="ai"
+          block
+          className="mt-3"
+          onClick={runResearch}
+          loading={researchBusy}
+          disabled={!draft.jobForm.companyWebsite.trim() || !onCompanySite}
+          icon={<Sparkles size={18} className={researchBusy ? 'animate-spin' : ''} />}
+        >
+          {researchBusy ? 'Summarizing this page…' : draft.companySummary ? 'Refresh research from this page' : 'Research company from this page'}
+        </Button>
+        {!onCompanySite && draft.jobForm.companyWebsite.trim() && (
+          <p className="mt-2 text-center text-xs text-muted">Open the company website in the active tab to enable research.</p>
+        )}
+        <div className="mt-4">
+          <div className="mb-1 flex items-center justify-between">
+            <label htmlFor="company-summary" className="text-xs font-medium text-muted">Company summary</label>
+            <Button variant="link" size="sm" icon={<Eraser size={12} />} onClick={clearCompanySummary} disabled={!draft.companySummary.trim()}>
+              Clear
             </Button>
           </div>
-          {recruiter?.fields.currentCompany?.value && (
-            <p className="text-xs text-muted">Current company: {recruiter.fields.currentCompany.value}</p>
-          )}
-        </div>
-      </Card>
-
-      <Card title="3. Company research (optional)">
-        <p className="mb-2 text-xs text-muted">
-          Job capture already tries to fill this from the LinkedIn post. If you need more, open a company page (for example About) and summarize the page you're viewing.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => {
-              if (!draft.jobForm.companyWebsite.trim()) { toast('Add a company website first.', 'error'); return; }
-              void chrome.tabs.create({ url: /^https?:\/\//i.test(draft.jobForm.companyWebsite) ? draft.jobForm.companyWebsite : `https://${draft.jobForm.companyWebsite}` });
-            }}
-            disabled={!draft.jobForm.companyWebsite.trim()}
-          >
-            Go to site
-          </Button>
-          <Button onClick={runResearch} disabled={researchBusy || !draft.jobForm.companyWebsite.trim() || !onCompanySite} icon={<Sparkles size={18} />}>
-            {researchBusy ? 'Researching…' : draft.companySummary ? 'Refresh company research' : 'Research company'}
-          </Button>
-        </div>
-        {!onCompanySite && draft.jobForm.companyWebsite.trim() && (
-          <p className="mt-2 text-xs text-muted">Research is enabled after the active tab is on this company site.</p>
-        )}
-        <div className="mt-3">
-          <label htmlFor="company-summary" className="mb-1 block text-xs font-medium text-muted">Company summary</label>
           <textarea
             id="company-summary"
-            rows={7}
+            rows={6}
             value={draft.companySummary}
             onChange={(e) => update({ ...draft, companySummary: e.target.value })}
-            className="w-full rounded-xl bg-field px-3 py-2 text-sm"
+            className={`w-full rounded-xl bg-field px-3 py-2 text-sm ${researchBusy ? 'opacity-60' : ''}`}
             placeholder="Summary appears here after research. You can edit it before generating the letter."
           />
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <div className="flex w-full items-center justify-between gap-2">
-              <Button variant="ghost" onClick={() => update({ ...draft, companySummary: '' })} disabled={!draft.companySummary.trim()}>Clear summary</Button>
-              <div className="inline-flex items-center gap-2 text-xs text-muted">
-              <Toggle
-                checked={draft.includeCompanySummary}
-                onChange={(v) => update({ ...draft, includeCompanySummary: v })}
-                label="Include company summary in prompt"
-              />
-              <span>Include company summary in prompt</span>
-              </div>
-            </div>
+          <div className="mt-2 border-t border-[var(--card-border)] pt-2">
+            <Toggle
+              checked={draft.includeCompanySummary}
+              onChange={(v) => update({ ...draft, includeCompanySummary: v })}
+              label="Use company summary in the letter"
+              text="Use summary in the letter"
+              hint="Off = the AI ignores this summary."
+            />
           </div>
         </div>
       </Card>
 
-      <Card title="4. Generate letter">
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="length" className="mb-1 block text-xs font-medium text-muted">Length</label>
-            <select
-              id="length"
-              value={draft.letterOptions.length}
-              onChange={(e) => update({ ...draft, letterOptions: { ...draft.letterOptions, length: e.target.value as WriteDraft['letterOptions']['length'] } })}
-              className="h-10 w-full rounded-xl bg-field px-3 text-sm"
-            >
-              <option>Short</option>
-              <option>Standard</option>
-              <option>Detailed</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="model" className="mb-1 block text-xs font-medium text-muted">Model</label>
-            <select
-              id="model"
-              value={selectedModel?.ref ?? ''}
-              onChange={(e) => update({ ...draft, letterOptions: { ...draft.letterOptions, model: e.target.value } })}
-              className="h-10 w-full rounded-xl bg-field px-3 text-sm"
-              disabled={!modelOptions.length}
-            >
-              {!modelOptions.length && <option value="">{settings ? 'No models yet' : 'Loading…'}</option>}
-              {PROVIDERS.map((p) => {
-                const list = modelOptions.filter((o) => o.provider === p);
-                return list.length ? (
-                  <optgroup key={p} label={PROVIDER_INFO[p].label}>
-                    {list.map((o) => <option key={o.ref} value={o.ref}>{o.name}</option>)}
-                  </optgroup>
-                ) : null;
-              })}
-            </select>
-          </div>
+      <Card step={4} title="Generate letter">
+        <div>
+          <label htmlFor="model" className="mb-1 block text-xs font-medium text-muted">Model</label>
+          <select
+            id="model"
+            value={selectedModel?.ref ?? ''}
+            onChange={(e) => update({ ...draft, letterOptions: { ...draft.letterOptions, model: e.target.value } })}
+            className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+            disabled={!modelOptions.length}
+          >
+            {!modelOptions.length && <option value="">{settings ? 'No models yet' : 'Loading…'}</option>}
+            {PROVIDERS.map((p) => {
+              const list = modelOptions.filter((o) => o.provider === p);
+              return list.length ? (
+                <optgroup key={p} label={PROVIDER_INFO[p].label}>
+                  {list.map((o) => <option key={o.ref} value={o.ref}>{o.name}</option>)}
+                </optgroup>
+              ) : null;
+            })}
+          </select>
+          {settings && !modelOptions.length && (
+            <p className="mt-1 text-xs text-danger">Add a model in Settings → AI providers to generate letters.</p>
+          )}
         </div>
-        {settings && !modelOptions.length && (
-          <p className="mt-2 text-xs text-danger">Add a model in Settings → AI providers to generate letters.</p>
-        )}
         <div className="mt-3">
-          <label htmlFor="emphasis" className="mb-1 block text-xs font-medium text-muted">Additional instructions (optional)</label>
+          <label htmlFor="max-chars" className="mb-1 block text-xs font-medium text-muted">Max characters</label>
+          <div className={`dux-input-shell flex items-center rounded-xl bg-field pr-3 ${maxCharsOutOfRange ? '!border-accent' : ''}`}>
+            <input
+              id="max-chars"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={maxCharsText}
+              onChange={(e) => setMaxCharsText(e.target.value.replace(/[^\d]/g, '').slice(0, 5))}
+              onBlur={commitMaxChars}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+              className="h-10 min-w-0 flex-1 bg-transparent px-3 text-sm outline-none"
+              placeholder={String(LETTER_MAX_CHARS.default)}
+              aria-describedby="max-chars-hint"
+            />
+            <span className="shrink-0 text-xs text-muted">≈ {wordsForChars(clampLetterMaxChars(maxCharsText)).toLocaleString()} words</span>
+          </div>
+          <p id="max-chars-hint" className={`mt-1 text-xs ${maxCharsOutOfRange ? 'text-accent' : 'text-muted'}`}>
+            {maxCharsOutOfRange
+              ? `Use ${LETTER_MAX_CHARS.min.toLocaleString()}–${LETTER_MAX_CHARS.max.toLocaleString()}. It will be set to ${clampLetterMaxChars(maxCharsText).toLocaleString()} when you leave this box.`
+              : `${LETTER_MAX_CHARS.min.toLocaleString()}–${LETTER_MAX_CHARS.max.toLocaleString()} characters, sign-off included. DUX never goes over it.`}
+          </p>
+        </div>
+        <div className="mt-3">
+          <label htmlFor="emphasis" className="mb-1 block text-xs font-medium text-muted">Additional instructions <span className="font-normal">(optional)</span></label>
           <textarea
             id="emphasis"
             rows={3}
             value={draft.letterOptions.emphasis}
             onChange={(e) => update({ ...draft, letterOptions: { ...draft.letterOptions, emphasis: e.target.value } })}
             className="w-full rounded-xl bg-field px-3 py-2 text-sm"
+            placeholder="Example: Mention my React migration project. Keep it warm."
           />
         </div>
-        <div className="mt-3">
-          <label htmlFor="max-chars" className="mb-1 block text-xs font-medium text-muted">Max characters</label>
-          <input
-            id="max-chars"
-            type="number"
-            min={0}
-            max={10000}
-            value={draft.letterOptions.maxChars ?? 800}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              update({ ...draft, letterOptions: { ...draft.letterOptions, maxChars: Number.isFinite(n) ? Math.max(200, Math.min(10000, Math.trunc(n))) : 800 } });
-            }}
-            className="h-10 w-full rounded-xl bg-field px-3 text-sm"
-            placeholder="800"
-          />
-          <p className="mt-1 text-xs text-muted">DUX keeps the letter close to this count and never above it.</p>
-        </div>
-        <div className="mt-3">
-          <Button onClick={generateLetter} disabled={letterBusy !== null || !selectedModel} icon={<Sparkles size={18} />}>
-            {letterBusy === 'generate' ? 'Generating…' : draft.letterText ? 'Regenerate cover letter' : 'Generate cover letter'}
-          </Button>
-        </div>
+        <Button
+          variant="ai"
+          block
+          className="mt-4 h-11"
+          onClick={generateLetter}
+          loading={generating}
+          disabled={letterBusy === 'refine' || !selectedModel}
+          icon={<Sparkles size={18} className={generating ? 'animate-spin [animation-duration:2.5s]' : ''} />}
+        >
+          <span key={generating ? busyStep : 'idle'} className={generating ? 'dux-fade-in' : ''}>
+            {generating ? GENERATE_STEPS[busyStep] : draft.letterText ? 'Regenerate cover letter' : 'Generate cover letter'}
+          </span>
+        </Button>
       </Card>
 
-      <Card title="5. Result">
-        <textarea
-          rows={12}
-          value={displayLetter}
-          onChange={(e) => {
-            setDisplayLetter(e.target.value);
-            update({ ...draft, letterText: e.target.value });
-          }}
-          className="w-full rounded-xl bg-field p-3 text-sm"
-          placeholder="Your letter will appear here."
-        />
-        <p className="mt-1 text-xs text-muted">
-          {displayLetter.length.toLocaleString()} chars ·
-          {(displayLetter.trim() ? displayLetter.trim().split(/\s+/).length : 0).toLocaleString()} words
-          {draft.letterUsage && ` · Input ${draft.letterUsage.inputTokens.toLocaleString()} · Output ${draft.letterUsage.outputTokens.toLocaleString()} · ~${draft.letterUsage.estimatedCostUsd.toFixed(4)} USD`}
-        </p>
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <Button onClick={() => void copyText(displayLetter)} disabled={!displayLetter.trim()} icon={<Copy size={18} />}>Copy</Button>
+      <Card
+        step={5}
+        title="Result"
+        action={(
+          <>
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted" title="Show a desktop notification when the letter is ready">
+              {notifyOnResult ? <Bell size={13} className="text-primary" aria-hidden /> : <BellOff size={13} aria-hidden />}
+              Notify
+              <Toggle checked={notifyOnResult} onChange={(v) => void toggleNotify(v)} label="Desktop notification when the result is ready" />
+            </span>
+            <span className="mx-0.5 h-4 w-px bg-[var(--card-border)]" aria-hidden />
+            <Button variant="link" size="sm" icon={<Eraser size={12} />} onClick={clearResult} disabled={!displayLetter.trim() || letterBusy !== null}>
+              Clear
+            </Button>
+          </>
+        )}
+      >
+        {letterBusy && (
+          <div className="mb-3" role="status" aria-live="polite">
+            <div className="dux-progress" />
+            <p key={busyStep} className="dux-fade-in mt-2 flex items-center gap-1.5 text-xs font-medium text-secondary">
+              <WandSparkles size={14} aria-hidden /> {busySteps[busyStep]}
+            </p>
+          </div>
+        )}
+        {generating ? (
+          <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--card-border)] bg-field p-3" aria-hidden>
+            {[92, 100, 85, 97, 60, 0, 95, 88, 70].map((w, i) => (
+              w ? <div key={i} className="dux-skeleton h-3" style={{ width: `${w}%`, animationDelay: `${i * 80}ms` }} /> : <div key={i} className="h-1" />
+            ))}
+          </div>
+        ) : (
+          <textarea
+            rows={12}
+            value={displayLetter}
+            onChange={(e) => {
+              setDisplayLetter(e.target.value);
+              update({ ...draft, letterText: e.target.value });
+            }}
+            readOnly={letterBusy !== null}
+            aria-label="Cover letter"
+            className={`w-full rounded-xl bg-field p-3 text-sm leading-relaxed transition-opacity ${letterBusy === 'refine' ? 'opacity-60' : ''}`}
+            placeholder="Your letter will appear here."
+          />
+        )}
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted">
+          <span className={overLimit ? 'text-accent' : ''}>
+            {displayLetter.length.toLocaleString()} / {maxChars.toLocaleString()} chars · {letterWords.toLocaleString()} words
+          </span>
+          {draft.letterUsage && (
+            <span title={`Input ${draft.letterUsage.inputTokens.toLocaleString()} tokens · Output ${draft.letterUsage.outputTokens.toLocaleString()} tokens`}>
+              {(draft.letterUsage.inputTokens + draft.letterUsage.outputTokens).toLocaleString()} tokens · ~${draft.letterUsage.estimatedCostUsd.toFixed(4)}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <CopyButton text={displayLetter} label="Copy letter" disabled={!displayLetter.trim() || letterBusy !== null} onCopied={() => toast('Copied.')} />
           <div className="inline-flex items-center gap-2 text-xs text-muted">
-            <span>Include sign-off</span>
-            <Toggle
-              checked={draft.includeSignOff}
-              onChange={(v) => void toggleSignOff(v)}
-              label="Include sign-off"
-            />
+            <span>Sign-off</span>
+            <Toggle checked={draft.includeSignOff} onChange={(v) => void toggleSignOff(v)} label="Include sign-off" disabled={letterBusy !== null} />
           </div>
         </div>
+
+        <div className="mt-4 border-t border-[var(--card-border)] pt-3">
+          <label htmlFor="revision" className="mb-1 block text-xs font-medium text-muted">Ask for changes</label>
+          <div className="flex items-end gap-2">
+            <textarea
+              id="revision"
+              rows={2}
+              value={revisionInstruction}
+              onChange={(e) => setRevisionInstruction(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && revisionInstruction.trim() && !letterBusy) void revise(revisionInstruction.trim());
+              }}
+              className="min-w-0 flex-1 resize-y rounded-xl bg-field px-3 py-2 text-sm"
+              placeholder="Example: Make paragraph 2 more specific and don't mention the location."
+            />
+            <Button
+              variant="ai"
+              className="!h-10 shrink-0 !px-4"
+              title="Apply revision (Ctrl+Enter)"
+              aria-label="Apply revision"
+              onClick={() => {
+                const text = revisionInstruction.trim();
+                if (text) void revise(text);
+              }}
+              loading={letterBusy === 'refine'}
+              disabled={letterBusy === 'generate' || !displayLetter.trim() || !revisionInstruction.trim() || !selectedModel}
+              icon={<Send size={16} className={letterBusy === 'refine' ? 'animate-pulse' : ''} />}
+            >
+              Apply
+            </Button>
+          </div>
+        </div>
+
         {draft.letterVersions.length > 0 && (
-          <details className="mt-3 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
-            <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-muted">
+          <details className="group mt-3 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted">
               <span className="inline-flex items-center gap-1.5"><History size={14} aria-hidden /> History ({draft.letterVersions.length}/{MAX_LETTER_HISTORY})</span>
               <Button
-                className="h-7 px-3 text-xs"
-                variant="ghost"
-                icon={<Undo2 size={14} />}
+                variant="link"
+                size="sm"
+                icon={<Undo2 size={12} />}
                 disabled={undoTarget < 0 || letterBusy !== null}
                 onClick={(e) => { e.preventDefault(); restoreVersion(undoTarget); }}
               >
@@ -799,7 +924,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
                       </div>
                       {isCurrent
                         ? <span className="shrink-0 text-xs font-medium text-primary">Current</span>
-                        : <Button className="h-7 shrink-0 px-3 text-xs" variant="secondary" disabled={letterBusy !== null} onClick={() => restoreVersion(i)}>Restore</Button>}
+                        : <Button size="sm" variant="secondary" className="shrink-0" disabled={letterBusy !== null} onClick={() => restoreVersion(i)}>Restore</Button>}
                     </div>
                   </li>
                 );
@@ -808,48 +933,24 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             <p className="mt-2 text-xs text-muted">Keeps your last {MAX_LETTER_HISTORY} results. Restoring doesn't delete anything.</p>
           </details>
         )}
-        <div className="mt-3">
-          <label htmlFor="revision" className="mb-1 block text-xs font-medium text-muted">Revision request (optional)</label>
-          <div className="flex flex-col gap-2">
-            <textarea
-              id="revision"
-              rows={3}
-              value={revisionInstruction}
-              onChange={(e) => setRevisionInstruction(e.target.value)}
-              className="w-full rounded-xl bg-field px-3 py-2 text-sm"
-              placeholder="Example: Make paragraph 2 more specific and don't mention the location."
-            />
-            <div className="flex justify-center">
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  const text = revisionInstruction.trim();
-                  if (text) void revise(text);
-                }}
-                disabled={letterBusy !== null || !displayLetter.trim() || !revisionInstruction.trim() || !selectedModel}
-              >
-                {letterBusy === 'refine' ? 'Applying…' : 'Apply revision'}
-              </Button>
-            </div>
-          </div>
-        </div>
       </Card>
 
-      <div className="sticky bottom-0 z-20 -mx-1 rounded-xl border border-[var(--card-border)] bg-[var(--card)]/95 p-2 shadow-[var(--shadow)] backdrop-blur-md">
-        <div className="flex justify-center">
-          <Button
-            className="bg-gradient-to-r from-tertiary to-secondary text-white hover:brightness-110"
-            onClick={() => void saveWithRules()}
-            disabled={!canSaveToTracker}
-          >
-            {draft.savedApplicationId ? 'Update application' : 'Save to tracker'}
+      <div className="sticky bottom-0 z-20 -mx-1 rounded-2xl border border-[var(--card-border)] bg-[var(--card)]/95 px-3 py-2 shadow-[var(--shadow)] backdrop-blur-md">
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 truncate text-xs text-muted">
+            {!canSaveToTracker
+              ? 'Add a role and company to save.'
+              : draft.savedApplicationId ? 'In your tracker. Save again to update it.' : `${jobForm.company} · ${jobForm.roleTitle}`}
+          </p>
+          <Button className="shrink-0" onClick={() => void saveWithRules()} disabled={!canSaveToTracker}>
+            {draft.savedApplicationId ? 'Update tracker' : 'Save to tracker'}
           </Button>
         </div>
       </div>
 
       {showSavePopup && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/25 p-3">
-          <div className="w-full max-w-md rounded-[var(--radius-card)] border border-[var(--card-border)] bg-[var(--card)] p-4 shadow-[var(--shadow)] backdrop-blur-md">
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/30 p-3 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label="Save to tracker">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[var(--radius-card)] border border-[var(--card-border)] bg-[var(--bg)] p-4 shadow-2xl [animation:toast-in_.2s_ease-out]">
             <h3 className="text-sm font-semibold">Save to tracker</h3>
             <p className="mt-1 text-xs text-muted">Choose how this application should be saved.</p>
 
@@ -946,7 +1047,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
 
             <div className="mt-4 flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setShowSavePopup(false)} disabled={saveSubmitting}>Cancel</Button>
-              <Button onClick={() => void confirmSaveFromPopup()} disabled={saveSubmitting}>{saveSubmitting ? 'Saving…' : 'Save now'}</Button>
+              <Button onClick={() => void confirmSaveFromPopup()} loading={saveSubmitting}>{saveSubmitting ? 'Saving…' : 'Save now'}</Button>
             </div>
           </div>
         </div>

@@ -133,7 +133,7 @@ export const SettingsSchema = z.object({
       /** "provider:modelId"; empty = use default model from settings. */
       model: z.string().default(''),
       additionalInstructions: z.string().default(''),
-      maxChars: z.number().int().min(200).max(10000).default(800),
+      maxChars: z.number().int().min(200).max(10000).default(1000),
     })
     .prefault({}),
   airtable: z
@@ -161,6 +161,13 @@ export const SettingsSchema = z.object({
   weeklyGoal: z.number().int().min(0).default(10),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
+
+/** Preferences that stay in this browser only: not synced to Airtable and not in config export. */
+export const LocalPrefsSchema = z.object({
+  /** Show a desktop notification when a cover letter or answer is ready. */
+  notifyOnResult: z.boolean().default(true),
+});
+export type LocalPrefs = z.infer<typeof LocalPrefsSchema>;
 
 /** Secrets: chrome.storage.local only, read only by the background worker (spec rule 6). */
 export const SecretsSchema = z.object({

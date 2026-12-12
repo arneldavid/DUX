@@ -1,7 +1,7 @@
 import type { Profile } from '../../storage/schema';
 import { jobDescriptionOf, type WriteDraft } from '../capture/draft';
 import type { LetterOptions } from './types';
-import { DEFAULT_LETTER_MAX_CHARS, LENGTH_WORDS } from './types';
+import { DEFAULT_LETTER_MAX_CHARS, wordsForChars } from './types';
 
 /*
  * Letter contract (the same for generate and revise):
@@ -52,7 +52,7 @@ function sharedRules(profile: Profile): string[] {
     '- Plain text only: no markdown, no headings, no bullet points, no bold, no placeholders such as [Company] or [Your Name].',
     '- First line: the greeting. Then the body paragraphs, separated by one blank line.',
     '- Do NOT write a closing or sign-off (such as "Kind regards"), the candidate\'s name, email or phone. DUX adds the signature block itself.',
-    '- Return only the letter. No preface ("Here is…"), no notes, no explanation of changes, no quotation marks around the letter.',
+    '- Return only the letter. No preface ("Here isâ€¦"), no notes, no explanation of changes, no quotation marks around the letter.',
     banned ? `\n<banned_phrases>\nNever use these phrases or close variants:\n${banned}\n</banned_phrases>` : '',
     samples ? `\n<style_samples>\nLetters the candidate wrote and liked. Learn their tone, rhythm and structure only; never copy their facts.\n${samples}\n</style_samples>` : '',
     '',
@@ -65,8 +65,8 @@ function sharedRules(profile: Profile): string[] {
   ];
 }
 
-function lengthRule(options: LetterOptions, budget: number): string {
-  return `- Length: about ${LENGTH_WORDS[options.length]} words, and the greeting plus body must stay under ${budget} characters (including spaces). This character limit is strict.`;
+function lengthRule(budget: number): string {
+  return `- Length: about ${wordsForChars(budget)} words. The greeting plus body must stay under ${budget} characters (including spaces). This character limit is strict; use most of it.`;
 }
 
 /** System prompt for a new letter. */
@@ -80,8 +80,8 @@ export function buildSystemPrompt(profile: Profile, options: LetterOptions, budg
     '- Middle: connect two or three of the job\'s key requirements to concrete evidence from the resume.',
     '- Close: one confident, simple sentence inviting a conversation.',
     `- Tone: ${options.tone}. Match the language and level of formality of the job post.`,
-    lengthRule(options, budget),
-    '- Avoid clichés such as "I am writing to express my interest", "I am confident that", "passionate", "dynamic team".',
+    lengthRule(budget),
+    '- Avoid clichÃ©s such as "I am writing to express my interest", "I am confident that", "passionate", "dynamic team".',
     '',
     ...sharedRules(profile),
   ].filter((l) => l !== undefined).join('\n');
@@ -99,7 +99,7 @@ export function buildRevisionSystemPrompt(profile: Profile, options: LetterOptio
     '- When the request asks to remove something (for example the company name or the location), remove it everywhere and rewrite the affected sentences so they still read naturally.',
     '- When the request asks to add something, take it only from <resume>, <about_me>, <job> or <company>. If the information is not there, do not invent it.',
     '- Always return the complete revised letter (greeting plus body), never an excerpt or a list of changes.',
-    lengthRule(options, budget),
+    lengthRule(budget),
     '',
     ...sharedRules(profile),
   ].join('\n');
@@ -133,7 +133,7 @@ export function buildLetterUserPrompt(draft: WriteDraft, options: LetterOptions)
     ...contextBlocks(draft),
     '<options>',
     `tone: ${options.tone}`,
-    `length: ${options.length} (about ${LENGTH_WORDS[options.length]} words)`,
+    `max_characters: ${maxCharsOrDefault(options.maxChars)}`,
     `additional_instructions: ${options.emphasis.trim() || '(none)'}`,
     '</options>',
     'Write the cover letter now: greeting line, then body paragraphs, no sign-off.',
@@ -145,7 +145,7 @@ export function buildRevisionUserPrompt(draft: WriteDraft, options: LetterOption
     ...contextBlocks(draft),
     '<options>',
     `tone: ${options.tone}`,
-    `length: ${options.length}`,
+    `max_characters: ${maxCharsOrDefault(options.maxChars)}`,
     `original_instructions: ${options.emphasis.trim() || '(none)'} (still apply unless the revision request says otherwise)`,
     '</options>',
     '<current_letter>',
@@ -170,7 +170,7 @@ export function buildShortMessagePrompt(letter: string): string {
 
 /* ---------- Local post-processing ---------- */
 
-const GREETING = /^(dear|hi|hello|hey|greetings|good (morning|afternoon|evening)|to whom it may concern|sehr geehrte|liebe|hallo|bonjour|madame|monsieur|hola|estimad[oa]s?|buongiorno|gentile|caro|cara|beste|geachte|olá|prezad[oa])\b/i;
+const GREETING = /^(dear|hi|hello|hey|greetings|good (morning|afternoon|evening)|to whom it may concern|sehr geehrte|liebe|hallo|bonjour|madame|monsieur|hola|estimad[oa]s?|buongiorno|gentile|caro|cara|beste|geachte|olÃ¡|prezad[oa])\b/i;
 
 export function isGreetingLine(line: string): boolean {
   const l = line.trim();
@@ -182,7 +182,7 @@ const CLOSINGS = [
   'kind regards', 'best regards', 'warm regards', 'warmest regards', 'regards', 'best', 'best wishes', 'all the best',
   'sincerely', 'yours sincerely', 'sincerely yours', 'yours faithfully', 'yours truly', 'respectfully', 'cheers', 'thanks',
   'thank you', 'many thanks', 'with thanks', 'with gratitude', 'with appreciation',
-  'mit freundlichen grüßen', 'viele grüße', 'cordialement', 'bien cordialement', 'saludos', 'saludos cordiales', 'atentamente',
+  'mit freundlichen grÃ¼ÃŸen', 'viele grÃ¼ÃŸe', 'cordialement', 'bien cordialement', 'saludos', 'saludos cordiales', 'atentamente',
   'cordiali saluti', 'met vriendelijke groet', 'atenciosamente',
 ];
 
@@ -240,7 +240,7 @@ export function cleanModelText(text: string): string {
     .trim();
 }
 
-/** Splits "Dear X,\n\nBody…" into greeting and body. */
+/** Splits "Dear X,\n\nBodyâ€¦" into greeting and body. */
 export function splitGreeting(text: string): { greeting: string; body: string } {
   const lines = text.trim().split('\n');
   const first = (lines[0] ?? '').trim();
@@ -252,11 +252,11 @@ export function splitGreeting(text: string): { greeting: string; body: string } 
 export function fitToChars(text: string, max: number): string {
   if (text.length <= max) return text;
   const cut = text.slice(0, max);
-  const ends = [...cut.matchAll(/[.!?…](?=\s|$)/g)].map((m) => (m.index ?? 0) + 1);
+  const ends = [...cut.matchAll(/[.!?â€¦](?=\s|$)/g)].map((m) => (m.index ?? 0) + 1);
   const lastEnd = ends.length ? ends[ends.length - 1]! : -1;
   if (lastEnd >= Math.floor(max * 0.5)) return cut.slice(0, lastEnd).trimEnd();
   const lastSpace = cut.lastIndexOf(' ');
-  return `${cut.slice(0, lastSpace > 0 ? lastSpace : max).trimEnd()}…`;
+  return `${cut.slice(0, lastSpace > 0 ? lastSpace : max).trimEnd()}â€¦`;
 }
 
 export interface FinalizeOptions {

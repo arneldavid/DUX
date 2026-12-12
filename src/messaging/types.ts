@@ -1,4 +1,4 @@
-﻿import type { Profile, Secrets, Snippet, Settings } from '../storage/schema';
+﻿import type { LocalPrefs, Profile, Secrets, Snippet, Settings } from '../storage/schema';
 import type { ProviderId } from '../shared/providers';
 
 export interface AirtableStatus {
@@ -36,6 +36,9 @@ import type { TrackerDashboard, TrackerSaveOptions } from '../features/tracker/s
 export interface MessageMap {
   'settings.get': { req: void; res: Settings };
   'settings.update': { req: Partial<Settings>; res: Settings };
+  /** Browser-only preferences (for example desktop notifications). */
+  'prefs.get': { req: void; res: LocalPrefs };
+  'prefs.update': { req: Partial<LocalPrefs>; res: LocalPrefs };
   'profile.get': { req: void; res: Profile };
   'profile.save': { req: Partial<Profile>; res: Profile };
   /** Export/import non-secret config for moving setup to another browser. */

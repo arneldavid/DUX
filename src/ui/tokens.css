@@ -84,7 +84,10 @@ input[class*='bg-field']:focus,
 select[class*='bg-field']:focus,
 textarea[class*='bg-field']:focus {
   border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
 }
+.dux-input-shell:focus-within { border-color: var(--primary); }
 
 /* Modern checkbox style across extension surfaces. */
 input[type='checkbox'] {
@@ -119,6 +122,61 @@ input[type='checkbox']:checked {
 input[type='checkbox']:checked::before {
   transform: scale(1);
 }
+
+/* AI action buttons: violet→pink gradient; while loading, a light sweep runs across it. */
+.dux-ai-button {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(90deg, var(--secondary), var(--tertiary));
+}
+.dux-ai-button[data-loading] {
+  background: linear-gradient(90deg, var(--primary), var(--secondary), var(--tertiary), var(--secondary), var(--primary));
+  background-size: 300% 100%;
+  animation: dux-gradient 2.4s linear infinite;
+}
+.dux-ai-button[data-loading]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.35) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: dux-sweep 1.6s ease-in-out infinite;
+}
+@keyframes dux-gradient { to { background-position: 300% 0; } }
+@keyframes dux-sweep { to { transform: translateX(100%); } }
+
+/* Indeterminate progress bar. */
+.dux-progress { position: relative; height: 3px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--primary) 15%, transparent); }
+.dux-progress::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), var(--secondary), var(--tertiary));
+  animation: dux-indeterminate 1.3s ease-in-out infinite;
+}
+@keyframes dux-indeterminate { from { left: -40%; } to { left: 100%; } }
+
+/* Skeleton shimmer lines (spec section 13). */
+.dux-skeleton {
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--neutral) 25%, color-mix(in srgb, var(--secondary) 14%, var(--neutral)) 50%, var(--neutral) 75%);
+  background-size: 200% 100%;
+  animation: dux-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes dux-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* Gentle fade + rise for text that changes while busy. */
+.dux-fade-in { animation: dux-fade-in .35s ease-out; }
+@keyframes dux-fade-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+/* Number inputs never show spinner arrows. */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 
 @keyframes toast-in { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

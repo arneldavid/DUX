@@ -5,6 +5,7 @@ import {
   buildLetterUserPrompt, buildRevisionUserPrompt, buildSystemPrompt, cleanModelText, finalizeLetter, fitToChars,
   stripContactDetails, stripSignOff, withLocalSignature,
 } from './prompt';
+import { clampLetterMaxChars } from './types';
 
 const profile: Profile = {
   resumeText: 'Jane Doe\nEmail jane@x.com\nPhone +1 555 111 2222\nLed migration to React',
@@ -60,10 +61,29 @@ describe('prompt builder', () => {
     expect(p).not.toContain('Cookie banner noise');
   });
 
+  it('derives the word target from max characters, not the old length choice', () => {
+    const p = buildSystemPrompt(profile, { ...options, length: 'Detailed', maxChars: 1200 }, 1200);
+    expect(p).toContain('about 200 words');
+    expect(p).toContain('under 1200 characters');
+    const u = buildLetterUserPrompt(WriteDraftSchema.parse({}), { ...options, maxChars: 1200 });
+    expect(u).toContain('max_characters: 1200');
+    expect(u).not.toContain('length:');
+  });
+
   it('revision prompt carries the current letter and the request in separate tags', () => {
     const p = buildRevisionUserPrompt(WriteDraftSchema.parse({}), options, 'Dear Sam,\n\nBody', 'Remove the location');
     expect(p).toMatch(/<current_letter>\nDear Sam,\n\nBody\n<\/current_letter>/);
     expect(p).toContain('<revision_request>\nRemove the location\n</revision_request>');
+  });
+});
+
+describe('max characters', () => {
+  it('clamps typed values to 500–3000 and falls back to 1000', () => {
+    expect(clampLetterMaxChars('')).toBe(1000);
+    expect(clampLetterMaxChars('12')).toBe(500);
+    expect(clampLetterMaxChars('1800')).toBe(1800);
+    expect(clampLetterMaxChars(99999)).toBe(3000);
+    expect(clampLetterMaxChars(800)).toBe(800);
   });
 });
 

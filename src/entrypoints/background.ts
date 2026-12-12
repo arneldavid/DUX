@@ -23,6 +23,7 @@ import { syncWithAirtable } from '../features/sync/service';
 import { reconcile } from '../features/sync/merge';
 import {
   AiSettingsSchema,
+  LocalPrefsSchema,
   ProfileSchema,
   SettingsSchema,
   SnippetSchema,
@@ -79,6 +80,35 @@ export default defineBackground(() => {
     if (!model) throw new DuxError('no_model', 'Add a model in Settings → AI providers first.');
     return { ai, conn: await connectionFor(model.provider), model };
   };
+
+  const getPrefs = () => readVersioned(chromeKv, STORAGE_KEYS.localPrefs, LocalPrefsSchema, LocalPrefsSchema.parse({}));
+
+  /**
+   * Desktop notification when an AI result is ready, if the user wants one.
+   * https://developer.chrome.com/docs/extensions/reference/api/notifications
+   */
+  const notifyResult = async (title: string, message: string): Promise<void> => {
+    try {
+      if (!chrome.notifications || !(await getPrefs()).notifyOnResult) return;
+      await chrome.notifications.create(`dux-result-${Date.now()}`, {
+        type: 'basic',
+        iconUrl: chrome.runtime.getURL('/icon/128.png'),
+        title,
+        message,
+        priority: 1,
+      });
+    } catch {
+      // A notification is a nice-to-have; never fail the request because of it.
+    }
+  };
+  chrome.notifications?.onClicked.addListener((id) => {
+    if (!id.startsWith('dux-result-')) return;
+    void chrome.notifications.clear(id);
+    void chrome.windows.getLastFocused().then((w) => (w.id !== undefined ? chrome.windows.update(w.id, { focused: true }) : undefined)).catch(() => {});
+  });
+
+  const letterTitle = (draft: z.infer<typeof WriteDraftSchema>): string =>
+    [draft.jobForm.company.trim(), draft.jobForm.roleTitle.trim()].filter(Boolean).join(' · ');
 
   const tagRequest = (run: ModelRun, system: string, user: string) => ({
     model: run.model.config.id,
@@ -294,6 +324,8 @@ export default defineBackground(() => {
       await markConfigDirty();
       return saved;
     },
+    'prefs.get': () => getPrefs(),
+    'prefs.update': async (p) => writeVersioned(chromeKv, STORAGE_KEYS.localPrefs, LocalPrefsSchema, { ...(await getPrefs()), ...p }),
     'profile.get': () => profile.get(),
     'profile.save': async (p) => {
       const saved = await profile.save(p);
@@ -360,10 +392,16 @@ export default defineBackground(() => {
     'capture.run': ({ kind }) => captureActiveTab(kind),
     'draft.get': () => readVersioned(chromeKv, STORAGE_KEYS.writeDraft, WriteDraftSchema, WriteDraftSchema.parse({})),
     'draft.save': async (d) => void (await writeVersioned(chromeKv, STORAGE_KEYS.writeDraft, WriteDraftSchema, d)),
-    'letter.generate': async ({ draft, options }) =>
-      withKeepAlive(async () => generateLetter(await modelRun(options.model), await profile.get(), draft, options)),
-    'letter.revise': async ({ draft, options, currentLetter, instruction }) =>
-      withKeepAlive(async () => reviseLetter(await modelRun(options.model), await profile.get(), draft, options, currentLetter, instruction)),
+    'letter.generate': async ({ draft, options }) => {
+      const res = await withKeepAlive(async () => generateLetter(await modelRun(options.model), await profile.get(), draft, options));
+      void notifyResult('Cover letter ready', letterTitle(draft) || 'Your cover letter is ready in DUX.');
+      return res;
+    },
+    'letter.revise': async ({ draft, options, currentLetter, instruction }) => {
+      const res = await withKeepAlive(async () => reviseLetter(await modelRun(options.model), await profile.get(), draft, options, currentLetter, instruction));
+      void notifyResult('Revised letter ready', letterTitle(draft) || 'Your revised letter is ready in DUX.');
+      return res;
+    },
     'letter.shortMessage': async ({ letterText, model }) =>
       withKeepAlive(async () => shortMessage(await modelRun(model), await profile.get(), letterText)),
     'letter.applySignOff': async ({ letterText, includeSignOff }) => ({

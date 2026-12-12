@@ -88,7 +88,7 @@ Good to know:
 
 - **Allowing a site.** Browsers only let an extension read a page it has permission for. If DUX says it isn't allowed to read the page, press **Allow DUX on <site>** and accept the browser's prompt; DUX then captures straight away. The permission is per site and you can remove it any time in the extension's details page. DUX still reads a page only when you press Capture, including on LinkedIn.
 - Capture is disabled, with a hint, on browser pages, the Web Store, PDFs and LinkedIn pages that are not a job or a profile.
-- Your edits are kept while you switch tabs or close the panel. **New application** clears the job/application content but keeps card-4 generation preferences (length, model, additional instructions, max characters).
+- Your edits are kept while you switch tabs or close the panel. **New application** clears the job/application content but keeps card-4 generation preferences (model, additional instructions, max characters).
 - **Job description** is an editable box: trim the captured text, fix it, or replace it. It's exactly what the AI reads.
 
 ### Jobs outside LinkedIn (manual entry)
@@ -100,12 +100,13 @@ DUX is built around LinkedIn, but you can use it for any job. In card 1, skip Ca
 
 1. In **Settings → My profile**, paste your resume and about-me text, then save.
 2. In **Write**, capture a job post first.
-3. In card 4 (**Generate letter**), choose length and model, add optional instructions, then click **Generate cover letter**.
-4. Default max-character target is **800** (change it if needed). The limit includes the greeting and sign-off.
-5. In card 5 (**Result**), edit as needed, then copy.
-6. Use **Revision request** to change the current letter, for example "make paragraph 2 more specific" or "don't mention the location". The revision edits the letter you have instead of writing a new one, keeps everything you didn't ask to change, and always keeps the greeting and your sign-off.
-7. **History** (under the letter) keeps your last 5 results, from generating and revising. Press **Undo** to go back one step, or **Restore** on any entry. Restoring never deletes anything, so you can switch back and forth.
-8. **Include sign-off** adds or removes your sign-off block (sign-off, name, email, phone from My profile) right away, without calling the AI.
+3. In card 4 (**Generate letter**), choose a model, set **Max characters**, add optional instructions, then click **Generate cover letter**. The button animates and the Result card shows progress while the AI works.
+4. **Max characters** is the only length setting: default **1,000**, allowed **500–3,000**. Type any number; DUX corrects it when you leave the box. The limit includes the greeting and sign-off, and the AI aims for about one word per 6 characters.
+5. In card 5 (**Result**), edit as needed, then press **Copy letter**. **Clear** empties the result (Undo is offered for a few seconds).
+6. **Notify** (switch in the Result header) shows a desktop notification when a letter is ready, so you can work in another tab meanwhile. It is saved in this browser only and is on by default.
+7. Use **Ask for changes** to change the current letter, for example "make paragraph 2 more specific" or "don't mention the location". The revision edits the letter you have instead of writing a new one, keeps everything you didn't ask to change, and always keeps the greeting and your sign-off.
+8. **History** (under the letter) keeps your last 5 results, from generating and revising. Press **Undo** to go back one step, or **Restore** on any entry. Restoring never deletes anything, so you can switch back and forth.
+9. **Sign-off** adds or removes your sign-off block (sign-off, name, email, phone from My profile) right away, without calling the AI.
 
 Notes:
 - Contact details are removed from resume text before it is sent to the AI, then added back to the letter locally in the signature block.
@@ -116,9 +117,9 @@ Notes:
 
 1. Capture a job first so company name/website are filled.
 2. The extension first reuses company details already visible on the job post when possible.
-3. If you need more context, click **Go to site** and open a rich company page (for example About).
-4. With that page active, click **Research company** to summarize the current page text.
-5. Edit the summary if needed, then generate your letter.
+3. If you need more context, click the open-link icon next to the company website and go to a rich company page (for example About).
+4. With that page active, click **Research company from this page** to summarize the current page text.
+5. Edit the summary if needed (**Clear** empties it, with Undo), then generate your letter. Switch off **Use summary in the letter** to leave it out.
 
 Notes:
 - LinkedIn URLs are rejected for research. Use the company's own website.

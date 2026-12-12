@@ -24,10 +24,18 @@ export interface LetterResult {
   createdAt: string;
 }
 
-export const DEFAULT_LETTER_MAX_CHARS = 800;
+/** Max characters for a letter: the Write tab's only length control (the Short/Standard/Detailed choice was removed). */
+export const LETTER_MAX_CHARS = { default: 1000, min: 500, max: 3000 } as const;
+export const DEFAULT_LETTER_MAX_CHARS = LETTER_MAX_CHARS.default;
 
-export const LENGTH_WORDS: Record<Length, number> = { Short: 150, Standard: 250, Detailed: 350 };
+/** Keeps a typed or stored value inside the allowed range; anything unreadable becomes the default. */
+export function clampLetterMaxChars(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(String(value ?? '').replace(/[^\d]/g, ''));
+  if (!Number.isFinite(n) || n <= 0) return LETTER_MAX_CHARS.default;
+  return Math.max(LETTER_MAX_CHARS.min, Math.min(LETTER_MAX_CHARS.max, Math.round(n)));
+}
 
-export function wordsTarget(length: Length): number {
-  return LENGTH_WORDS[length];
+/** Rough word target for a character budget (English averages about 6 characters per word, spaces included). */
+export function wordsForChars(maxChars: number): number {
+  return Math.max(40, Math.round(maxChars / 6 / 10) * 10);
 }

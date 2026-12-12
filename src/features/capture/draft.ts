@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import { CaptureResultSchema } from './types';
 import { LetterVersionSchema, WORK_TYPES } from '../../storage/schema';
 
@@ -40,7 +40,7 @@ export const WriteDraftSchema = z.object({
       /** "provider:modelId"; empty = the default model from Settings. Older drafts store a plain Claude ID. */
       model: z.string().default(''),
       emphasis: z.string().default(''),
-      maxChars: z.number().int().min(0).max(10000).default(800),
+      maxChars: z.number().int().min(0).max(10000).default(1000),
     })
     .prefault({}),
   letterText: z.string().default(''),

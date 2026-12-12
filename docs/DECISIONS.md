@@ -147,3 +147,11 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 4. **AI tags are best-effort and letter-dependent.** Tags are generated in background only when a cover letter exists and tracker tags are still empty. No cover letter means no tag generation call.
 5. **Airtable error details are surfaced.** 422/other request failures now show Airtable's message (for example unknown field names) so base fixes are clear.
 
+## 2026-12-12 - Write tab UI polish (phase A)
+
+1. **Max characters replaces the Length choice.** Two controls could contradict each other (for example "Detailed" with a 500-character limit). The prompt now asks for about `maxChars / 6` words. The `length` field stays in stored data for compatibility but is no longer shown or sent.
+2. **Max characters range is 500–3,000, default 1,000.** Chosen by the user. Stored values outside this range are clamped when the Write tab loads. The schema still accepts the old wider range, so older data and Airtable rows never fail to load.
+3. **Typing is validated on blur, not per keystroke.** The input is a text box with a numeric keypad, so partial numbers like "1" while typing "1500" are allowed.
+4. **`notifications` permission added.** Used only for the optional "result ready" alert. The on/off switch lives in a separate browser-only store (`dux:local-prefs`), so it is never synced to Airtable or included in config export, like the API keys.
+5. **Button variants have one meaning each.** AI actions share a violet→pink style so users can see which buttons cost tokens. Utility and text actions are visually quieter than commit actions.
+6. **Open-link actions moved into URL fields.** One icon per field replaces separate button rows. This removes the duplicates that did the same thing.

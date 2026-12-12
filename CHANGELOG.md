@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-12 - Write tab UI polish (phase A)
+
+### Added
+- **Desktop notification** when a cover letter or revision is ready. Toggle it with the **Notify** switch in the Result card header (on by default, saved in this browser only). Needs the new `notifications` permission.
+- **Clear** text button in the Result card header, with an **Undo** button in the toast.
+- **Generate animation:** the AI button shows an animated gradient, a spinning sparkle and changing progress labels ("Reading the job…", "Matching your experience…", "Writing your letter…"). The Result card shows a progress bar and shimmer lines while the letter is being written.
+- Shared UI pieces: button variants that each mean one thing (primary = main action, AI = calls a model, secondary = alternative, ghost = utility, link = small text action, danger = delete), button sizes and loading state, numbered card headers with an Optional tag, URL fields with a built-in open icon, a Copy button that turns into a check mark, and toasts with an icon and optional Undo.
+
+### Changed
+- **Write tab layout:** numbered cards with short subtitles, full-width capture buttons, **New** in the Job post header, and Location + Work type side by side. Open-link buttons now sit inside each URL field. This removes the duplicate "Open job page / Open company site / Open company profile", "Go to recruiter profile" and "Go to site" buttons.
+- **Company research card:** shows the website as a compact row with an open icon and a "You're here" badge. **Clear** is now a small text button beside the summary label (with Undo). The include switch is a labelled row: "Use summary in the letter".
+- **Result card:** **Copy letter** shows a check mark when done. The character count is shown against your max. Token usage is shortened (hover for details). Revision is now a compact **Ask for changes** row with an **Apply** button (Ctrl+Enter also works).
+- **Save to tracker footer** shows what will be saved, or why saving is not possible yet.
+- Save popup has a dimmed, blurred backdrop and a loading state.
+
+### Fixed
+- **Max characters** can be typed freely. It was snapping to the minimum on every keystroke. The number is now checked when you leave the box (or press Enter), a hint shows the allowed range, and the number box has no up/down arrows.
+
+### Removed
+- **Length** dropdown (Short/Standard/Detailed). **Max characters** is now the only length control: default **1,000**, range **500–3,000**. The AI's word target is derived from it.
 ## 2026-12-12 - Tracker save flow and link shortcuts
 
 ### Added
