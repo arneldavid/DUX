@@ -1,13 +1,31 @@
 ﻿import { describe, expect, it } from 'vitest';
 import { WriteDraftSchema } from '../capture/draft';
-import { applyStatus, dashboard, fromCsv, makeApplicationFromDraft, toCsv } from './service';
+import { applyStatus, dashboard, fromCsv, makeApplicationFromDraft, missingImportantSaveFields, toCsv } from './service';
 
 describe('tracker service', () => {
   it('creates application from draft', () => {
-    const draft = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev', location: 'Remote', workType: 'Remote' } });
+    const draft = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev', location: 'Remote', workType: 'Remote', companyProfileUrl: 'https://linkedin.com/company/acme' } });
     const app = makeApplicationFromDraft(draft);
     expect(app.company).toBe('Acme');
     expect(app.roleTitle).toBe('Dev');
+    expect(app.companyProfileUrl).toBe('https://linkedin.com/company/acme');
+  });
+
+  it('applies explicit save options from the write popup', () => {
+    const draft = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev' } });
+    const app = makeApplicationFromDraft(draft, {
+      status: 'Applied',
+      contactEmail: 'hr@acme.com',
+      notes: 'Sent with referral',
+      appliedVia: 'Referral',
+      companyWebsite: 'https://acme.com',
+    });
+    expect(app.status).toBe('Applied');
+    expect(app.appliedDate ?? '').toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(app.contactEmail).toBe('hr@acme.com');
+    expect(app.notes).toBe('Sent with referral');
+    expect(app.appliedVia).toBe('Referral');
+    expect(app.companyWebsite).toBe('https://acme.com');
   });
 
   it('sets appliedDate when status becomes Applied', () => {
@@ -20,10 +38,16 @@ describe('tracker service', () => {
   it('roundtrips csv basic fields', () => {
     const draft = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev' } });
     const app = makeApplicationFromDraft(draft);
+    app.companyProfileUrl = 'https://linkedin.com/company/acme';
+    app.recruiterProfileUrl = 'https://linkedin.com/in/recruiter';
+    app.appliedVia = 'Email';
     app.tags = ['one', 'two'];
     const csv = toCsv([app]);
     const rows = fromCsv(csv);
     expect(rows[0]?.company).toBe('Acme');
+    expect(rows[0]?.companyProfileUrl).toBe('https://linkedin.com/company/acme');
+    expect(rows[0]?.recruiterProfileUrl).toBe('https://linkedin.com/in/recruiter');
+    expect(rows[0]?.appliedVia).toBe('Email');
     expect(rows[0]?.tags).toEqual(['one', 'two']);
   });
 
@@ -50,5 +74,12 @@ describe('tracker service', () => {
     const b = applyStatus(a, 'Interview');
     const m = dashboard([a, b]);
     expect(m.statusCounts.Interview).toBe(1);
+  });
+
+  it('detects missing important save fields', () => {
+    expect(missingImportantSaveFields({ status: '', contactEmail: 'a@b.com', companyWebsite: '', notes: '' }))
+      .toEqual(['status', 'companyWebsite', 'notes']);
+    expect(missingImportantSaveFields({ status: 'Saved', contactEmail: 'a@b.com', companyWebsite: 'https://x.com', notes: 'ok' }))
+      .toEqual([]);
   });
 });

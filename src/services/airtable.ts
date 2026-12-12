@@ -27,7 +27,7 @@ export interface AirtableRecord {
 
 const APP_FIELDS = [
   'Company', 'Role', 'Status', 'Job URL', 'Source', 'Location', 'Work type', 'Salary',
-  'Recruiter', 'Recruiter profile', 'Contact email', 'Company website', 'Company summary', 'Job description',
+  'Recruiter', 'Recruiter profile', 'Contact email', 'Company profile', 'Company website', 'Company summary', 'Job description',
   'Cover letter', 'Applied via', 'Applied date', 'Follow-up date', 'Notes', 'Q&A', 'Tags', 'Local ID',
 ] as const;
 
@@ -44,14 +44,30 @@ const chunksOf = <T,>(items: T[], size: number): T[][] => {
  * Airtable status codes (https://airtable.com/developers/web/api/errors): 401 = token not accepted,
  * 403 = token lacks a scope or access to this base, 404 = base or table not found.
  */
-export function toError(res: Response, fallback: string): DuxError {
+function errorDetail(data: unknown): string {
+  if (!data || typeof data !== 'object') return '';
+  const err = (data as { error?: unknown }).error;
+  if (!err || typeof err !== 'object') return '';
+  const message = String((err as { message?: unknown }).message ?? '').trim();
+  return message;
+}
+
+export function toError(res: Response, fallback: string, data?: unknown): DuxError {
+  const detail = errorDetail(data);
   if (res.status === 401) return new DuxError('invalid_api_key', 'Airtable did not accept the token. Check that you pasted the token (starts with "pat"), not the Base ID.');
   if (res.status === 403) {
     return new DuxError('invalid_api_key', 'The token works but can\'t use this base. In airtable.com/create/tokens, give it the scopes data.records:read, data.records:write and schema.bases:read, and add this base under Access.');
   }
   if (res.status === 404) return new DuxError('bad_request', fallback);
+  if (res.status === 422) {
+    const msg = detail || fallback;
+    if (/unknown field name/i.test(msg)) {
+      return new DuxError('bad_request', `${msg} Add the missing field in Airtable, then sync again.`);
+    }
+    return new DuxError('bad_request', msg);
+  }
   if (res.status === 429) return new DuxError('rate_limited', 'Airtable rate limit reached. Try again in a moment.');
-  return new DuxError('unknown', 'Airtable request failed.');
+  return new DuxError('unknown', detail ? `Airtable request failed: ${detail}` : 'Airtable request failed.');
 }
 
 async function requestJson(
@@ -85,7 +101,7 @@ export async function listAllRecords(cfg: AirtableAuth, table: string, onCall: O
   do {
     const query = offset ? `?pageSize=100&offset=${encodeURIComponent(offset)}` : '?pageSize=100';
     const { res, data } = await requestJson(cfg, 'GET', `${encodeURIComponent(table)}${query}`, undefined, onCall);
-    if (!res.ok) throw toError(res, `Airtable table "${table}" was not found.`);
+    if (!res.ok) throw toError(res, `Airtable table "${table}" was not found.`, data);
     const payload = data as { records?: AirtableRecord[]; offset?: string };
     rows.push(...(payload.records ?? []));
     offset = payload.offset ?? '';
@@ -106,6 +122,7 @@ export function appToFields(app: Application): Record<string, unknown> {
     Recruiter: app.recruiterName,
     'Recruiter profile': app.recruiterProfileUrl,
     'Contact email': app.contactEmail,
+    'Company profile': app.companyProfileUrl,
     'Company website': app.companyWebsite,
     'Company summary': app.companySummary,
     'Job description': app.jobDescription,
@@ -188,6 +205,7 @@ export function appFromRecord(record: AirtableRecord, now = new Date().toISOStri
     recruiterName: text(f.Recruiter),
     recruiterProfileUrl: text(f['Recruiter profile']),
     contactEmail: text(f['Contact email']),
+    companyProfileUrl: text(f['Company profile']),
     companyWebsite: text(f['Company website']),
     companySummary: text(f['Company summary']),
     coverLetter: text(f['Cover letter']),
@@ -248,7 +266,7 @@ export async function upsertBatched(
   for (const chunk of chunksOf(createRows, 10)) {
     const body = { records: chunk.map((r) => ({ fields: r.fields })), typecast: true };
     const { res, data } = await requestJson(cfg, 'POST', encodeURIComponent(table), body, onCall);
-    if (!res.ok) throw toError(res, `Could not write to Airtable table "${table}".`);
+    if (!res.ok) throw toError(res, `Could not write to Airtable table "${table}".`, data);
     const records = ((data as { records?: AirtableRecord[] }).records ?? []);
     records.forEach((record, i) => createdOrUpdated.push({ recordId: record.id, index: chunk[i]?.index ?? 0 }));
   }
@@ -256,7 +274,7 @@ export async function upsertBatched(
   for (const chunk of chunksOf(patchRows, 10)) {
     const body = { records: chunk.map((r) => ({ id: r.recordId, fields: r.fields })), typecast: true };
     const { res, data } = await requestJson(cfg, 'PATCH', encodeURIComponent(table), body, onCall);
-    if (!res.ok) throw toError(res, `Could not update Airtable table "${table}".`);
+    if (!res.ok) throw toError(res, `Could not update Airtable table "${table}".`, data);
     const records = ((data as { records?: AirtableRecord[] }).records ?? []);
     records.forEach((record, i) => createdOrUpdated.push({ recordId: record.id, index: chunk[i]?.index ?? 0 }));
   }
@@ -273,9 +291,9 @@ export async function deleteBatched(cfg: AirtableAuth, table: string, recordIds:
   const done: string[] = [];
   for (const chunk of chunksOf(recordIds, 10)) {
     const query = chunk.map((id) => `records[]=${encodeURIComponent(id)}`).join('&');
-    const { res } = await requestJson(cfg, 'DELETE', `${encodeURIComponent(table)}?${query}`, undefined, onCall);
+    const { res, data } = await requestJson(cfg, 'DELETE', `${encodeURIComponent(table)}?${query}`, undefined, onCall);
     if (res.ok || res.status === 404) done.push(...chunk);
-    else throw toError(res, `Could not delete from Airtable table "${table}".`);
+    else throw toError(res, `Could not delete from Airtable table "${table}".`, data);
   }
   return done;
 }

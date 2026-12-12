@@ -11,8 +11,8 @@ const opts = { preferRemote: false, deletedRecordIds: new Set<string>(), combine
 
 describe('reading rows typed in Airtable', () => {
   it('builds a valid application from a hand-made row (no Local ID, loose values)', () => {
-    const a = appFromRecord({ id: 'recX', fields: { Company: 'Beta ', Role: 'QA', Status: 'interview', Source: 'linkedin', 'Applied date': '2026-11-02T00:00:00.000Z', Tags: ['remote', 'eu'] } }, now)!;
-    expect(a).toMatchObject({ id: 'recX', company: 'Beta', status: 'Interview', source: 'LinkedIn', appliedDate: '2026-11-02', tags: ['remote', 'eu'], airtableRecordId: 'recX', syncState: 'synced' });
+    const a = appFromRecord({ id: 'recX', fields: { Company: 'Beta ', Role: 'QA', Status: 'interview', Source: 'linkedin', 'Company profile': 'https://linkedin.com/company/beta', 'Applied date': '2026-11-02T00:00:00.000Z', Tags: ['remote', 'eu'] } }, now)!;
+    expect(a).toMatchObject({ id: 'recX', company: 'Beta', status: 'Interview', source: 'LinkedIn', companyProfileUrl: 'https://linkedin.com/company/beta', appliedDate: '2026-11-02', tags: ['remote', 'eu'], airtableRecordId: 'recX', syncState: 'synced' });
   });
 
   it('keeps unknown select values safe instead of dropping the row', () => {

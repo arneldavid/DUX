@@ -438,15 +438,15 @@ export function SettingsTab({ settings, onSettings }: Props) {
       </Card>
 
       <Card title="Data portability">
-        <p className="mb-2 text-xs text-muted">
+        <p className="mb-3 text-center text-xs text-muted">
           Export/import moves your DUX setup across browsers. Includes non-secret settings, profile, and snippets.
           API keys and the Airtable token are never included.
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => void exportConfig()} disabled={exportBusy || importBusy} icon={<FileDown size={16} />}>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button className="h-8 px-3 text-xs" variant="secondary" onClick={() => void exportConfig()} disabled={exportBusy || importBusy} icon={<FileDown size={14} />}>
             {exportBusy ? 'Exporting…' : 'Export config'}
           </Button>
-          <Button variant="secondary" onClick={pickImportFile} disabled={importBusy || exportBusy} icon={<FileUp size={16} />}>
+          <Button className="h-8 px-3 text-xs" variant="secondary" onClick={pickImportFile} disabled={importBusy || exportBusy} icon={<FileUp size={14} />}>
             {importBusy ? 'Importing…' : 'Import config'}
           </Button>
           <input

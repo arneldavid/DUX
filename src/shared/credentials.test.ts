@@ -39,4 +39,14 @@ describe('Airtable errors', () => {
     expect(toError(new Response(null, { status: 403 }), 'x').message).toMatch(/scopes/);
     expect(toError(new Response(null, { status: 404 }), 'No base').message).toBe('No base');
   });
+
+  it('shows Airtable detail for 422 unknown fields', () => {
+    const msg = toError(
+      new Response(null, { status: 422 }),
+      'Could not write.',
+      { error: { type: 'INVALID_REQUEST_UNKNOWN', message: 'Unknown field name: "Company profile"' } },
+    ).message;
+    expect(msg).toMatch(/Unknown field name/);
+    expect(msg).toMatch(/Add the missing field/);
+  });
 });

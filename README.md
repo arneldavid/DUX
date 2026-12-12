@@ -93,7 +93,7 @@ Good to know:
 
 ### Jobs outside LinkedIn (manual entry)
 
-DUX is built around LinkedIn, but you can use it for any job. In card 1, skip Capture and type the role, company, location, job page URL and company website, then paste the job description. Everything else (research, letters, revisions, Save to tracker) works the same way. Saving again updates the same tracker entry, even without a job URL.
+DUX is built around LinkedIn, but you can use it for any job. In card 1, skip Capture and type the role, company, location, job page URL and company website, then paste the job description. Everything else (research, letters, revisions, Save to tracker) works the same way. On first save, DUX asks for save status/details; later saves from the same draft update directly.
 - If LinkedIn changes its layout and a field shows *not found*, fill it in by hand; the main text is still captured. Selector editing in Settings comes in a later milestone.
 
 ## Generating letters (milestone 3 core)
@@ -132,17 +132,21 @@ Notes:
 - Dashboard snapshot: weekly applied vs goal, status counts, follow-ups due.
 - Compact list cards.
 - Detail editor with inline fields (including the cover letter with a Copy button), status change, follow-up date, notes, copy contact email, open job/company links.
+- Link fields include quick open shortcuts for Job URL, Company website, Company profile and Recruiter profile.
 
 ### Full-page tracker
 - Open from side panel (**Open full tracker**).
-- Table columns for company, role, job description, cover letter, status, applied, follow-up, source, contact email, website, tags, notes.
+- Table columns for company, role, job description, cover letter, status, job URL, company website, company profile, recruiter profile, applied, follow-up, source, contact email, tags, notes.
 - Clear grid borders, resizable columns, and minimum editor heights for long fields (job description, cover letter and notes).
 - Filters (status, source, tag, applied date range).
 - Bulk actions: mark selected Applied, delete selected.
 - Export CSV / Import CSV (includes the cover letter; multi-line text is kept intact).
 
 ### Write-tab integration
-- Card 5 now has **Save to tracker** to create/update application records from your captured job + generated letter.
+- Sticky glass footer keeps **Save to tracker** always visible while scrolling.
+- Save dialog appears on save/update while important fields are still empty (status, contact email, company website, notes). When those are filled, updates run directly.
+- In the dialog, **Applied via** appears only when status is **Applied**.
+- Tags are suggested automatically in the background when a cover letter exists; no extra AI call is made when no letter was generated.
 
 ## Snippets (milestone 6)
 
@@ -183,7 +187,9 @@ In **Settings → Data portability**:
 
 The file includes non-secret settings, profile, and snippets. It does **not** include API keys or Airtable token, so you must paste those once per browser.
 
-Required Applications fields include **Job description** so this detail is stored and can be reloaded later.
+Required Applications fields include **Job description** and **Company profile** so these details are stored and can be reloaded later.
+
+If sync shows **Airtable request failed**, first run **Test connection** in Settings. A common cause is a missing Applications field (for example **Company profile**) after a new DUX update.
 
 ## Developing
 

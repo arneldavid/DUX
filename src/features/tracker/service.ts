@@ -1,16 +1,43 @@
 import { jobDescriptionOf, jobUrlOf, type WriteDraft } from '../capture/draft';
 import { nowIso, newId } from '../../shared/utils';
-import { ApplicationSchema, STATUSES, type Application } from '../../storage/schema';
+import { APPLIED_VIA, ApplicationSchema, STATUSES, type Application } from '../../storage/schema';
 
-export function makeApplicationFromDraft(draft: WriteDraft): Application {
+export interface TrackerSaveOptions {
+  status?: 'Saved' | 'Applied';
+  appliedDate?: string;
+  notes?: string;
+  appliedVia?: Application['appliedVia'];
+  contactEmail?: string;
+  companyWebsite?: string;
+}
+
+export type ImportantSaveField = 'status' | 'contactEmail' | 'companyWebsite' | 'notes';
+
+export interface ImportantSaveFieldInput {
+  status?: string;
+  contactEmail?: string;
+  companyWebsite?: string;
+  notes?: string;
+}
+
+/** Which key fields are still missing for a tracker save/update. */
+export function missingImportantSaveFields(input: ImportantSaveFieldInput): ImportantSaveField[] {
+  const empty = (v: string | undefined) => !String(v ?? '').trim();
+  return (['status', 'contactEmail', 'companyWebsite', 'notes'] as const)
+    .filter((k) => empty(input[k]));
+}
+
+export function makeApplicationFromDraft(draft: WriteDraft, options?: TrackerSaveOptions): Application {
   const now = nowIso();
+  const status = options?.status ?? (draft.letterText ? 'Drafting' : 'Saved');
+  const appliedDate = status === 'Applied' ? (options?.appliedDate || now.slice(0, 10)) : undefined;
   return ApplicationSchema.parse({
     id: newId(),
     createdAt: now,
     updatedAt: now,
     company: draft.jobForm.company || '(Unknown company)',
     roleTitle: draft.jobForm.roleTitle || '(Unknown role)',
-    status: draft.letterText ? 'Drafting' : 'Saved',
+    status,
     jobUrl: jobUrlOf(draft),
     source: detectSource(jobUrlOf(draft)),
     location: draft.jobForm.location,
@@ -19,12 +46,16 @@ export function makeApplicationFromDraft(draft: WriteDraft): Application {
     recruiterName: draft.recruiterForm.name,
     recruiterTitle: draft.recruiterForm.title,
     recruiterProfileUrl: draft.recruiterForm.profileUrl,
-    companyWebsite: draft.jobForm.companyWebsite,
+    contactEmail: options?.contactEmail ?? '',
+    companyProfileUrl: draft.jobForm.companyProfileUrl,
+    companyWebsite: options?.companyWebsite ?? draft.jobForm.companyWebsite,
     companySummary: draft.companySummary,
     coverLetter: draft.letterText,
     letterVersions: draft.letterVersions,
     tags: [],
-    notes: '',
+    notes: options?.notes ?? '',
+    appliedVia: options?.appliedVia,
+    appliedDate,
     activity: [{ at: now, text: 'Created from Write tab' }],
   });
 }
@@ -98,10 +129,10 @@ export function dashboard(apps: Application[], today = new Date()): TrackerDashb
 const esc = (v: string) => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 
 export function toCsv(apps: Application[]): string {
-  const headers = ['id','company','roleTitle','jobDescription','coverLetter','status','jobUrl','source','location','workType','contactEmail','companyWebsite','appliedDate','followUpDate','notes','tags'];
+  const headers = ['id','company','roleTitle','jobDescription','coverLetter','status','jobUrl','source','location','workType','contactEmail','companyWebsite','companyProfileUrl','recruiterProfileUrl','appliedVia','appliedDate','followUpDate','notes','tags'];
   const rows = apps.map((a) => [
     a.id, a.company, a.roleTitle, a.jobDescription, a.coverLetter, a.status, a.jobUrl, a.source, a.location, a.workType ?? '', a.contactEmail, a.companyWebsite,
-    a.appliedDate ?? '', a.followUpDate ?? '', a.notes, a.tags.join('|'),
+    a.companyProfileUrl, a.recruiterProfileUrl, a.appliedVia ?? '', a.appliedDate ?? '', a.followUpDate ?? '', a.notes, a.tags.join('|'),
   ]);
   return [headers.join(','), ...rows.map((r) => r.map((v) => esc(String(v ?? ''))).join(','))].join('\n');
 }
@@ -152,6 +183,9 @@ export function fromCsv(csv: string): Partial<Application>[] {
       workType: row.workType || undefined,
       contactEmail: row.contactEmail || '',
       companyWebsite: row.companyWebsite || '',
+      companyProfileUrl: row.companyProfileUrl || '',
+      recruiterProfileUrl: row.recruiterProfileUrl || '',
+      appliedVia: (APPLIED_VIA as readonly string[]).includes(row.appliedVia ?? '') ? (row.appliedVia as Application['appliedVia']) : undefined,
       appliedDate: row.appliedDate || undefined,
       followUpDate: row.followUpDate || undefined,
       notes: row.notes || '',

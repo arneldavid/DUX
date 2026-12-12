@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-12 - Tracker save flow and link shortcuts
+
+### Added
+- Write tab now uses a first-save popup before tracker creation, with:
+  - status choice (`Save for later` or `Applied`)
+  - optional notes and applied-via
+  - optional company website when it is still empty in the draft
+- New Application field `companyProfileUrl` wired through tracker, CSV and Airtable.
+- Full tracker now shows all core link fields with one-click open shortcuts:
+  - Job URL
+  - Company website
+  - Company profile URL
+  - Recruiter profile URL
+- Sidepanel tracker details now include the same link fields with open shortcuts.
+
+### Fixed
+- Airtable sync errors no longer stay fully generic when Airtable returns request details (for example unknown fields). DUX now surfaces actionable API messages.
+
+### Changed
+- Write tab now has a sticky glass footer with Save to Tracker always visible.
+- Save popup now appears on save/update while important fields are still empty (status, contact email, company website, notes), then skips once complete.
+- Applied status from the save popup auto-fills today's applied date (editable).
+- Save popup shows **Applied via** only when status is **Applied**.
+- Save popup now includes **Contact email**.
+- Settings Data Portability card layout was polished with smaller centered buttons and cleaner spacing.
+- Airtable Applications mapping now includes **Company profile**.
+- Tracker tags are now suggested in background only when a cover letter exists.
+
 ## 2026-12-12 - Write settings portability and config transfer
 
 ### Fixed

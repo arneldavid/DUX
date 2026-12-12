@@ -208,11 +208,11 @@ DUX uses the same context as the letter for the current application (job, compan
 
 ## 9. Feature: Application tracker
 
-**Creating applications:** Save to tracker on the Write tab creates or updates an Application with everything captured and generated. The user can also add one manually.
+**Creating applications:** Save to tracker on the Write tab creates or updates an Application with everything captured and generated. DUX shows a small popup on save or update while important fields are still empty (status, contact email, company website, notes). The user chooses Save for later (status Saved) or Applied (auto-fills today’s applied date, editable). Applied via is shown only when status is Applied. When those important fields are complete, updates run directly without showing the popup.
 
-**Side panel Tracker tab (narrow view):** a search box, status filter chips, and a list of compact cards (company, role, status tag, applied date, follow-up indicator). Clicking a card opens a detail view with all fields editable inline, the letter with a Copy button, the activity log, and quick actions: change status, set follow-up date, open job page, open company site, copy contact email.
+**Side panel Tracker tab (narrow view):** a search box, status filter chips, and a list of compact cards (company, role, status tag, applied date, follow-up indicator). Clicking a card opens a detail view with all fields editable inline, the letter with a Copy button, the activity log, and quick actions: change status, set follow-up date, open job page, open company site, open company profile, open recruiter profile, copy contact email.
 
-**Full-page Tracker (wide view):** a real table with sortable, resizable columns (Company, Role, Job description, Cover letter, Status, Applied, Follow-up, Source, Contact email, Website, Tags), inline status dropdowns and note editing, bulk select for status change or delete, filters (status, date range, source, tag), and Export CSV and Import CSV buttons.
+**Full-page Tracker (wide view):** a real table with sortable, resizable columns (Company, Role, Job description, Cover letter, Status, Job URL, Company website, Company profile, Recruiter profile, Applied, Follow-up, Source, Contact email, Tags), inline status dropdowns and note editing, open-in-new-tab shortcuts on link fields, bulk select for status change or delete, filters (status, date range, source, tag), and Export CSV and Import CSV buttons.
 
 **Dashboard header** (top of Tracker tab): this week’s applications vs goal as a progress bar, counts per status, a small line chart of applications per day (like the Analytics card in the reference image), and response rate by source (the share of applications from each source that reached Interview or Offer).
 
@@ -228,11 +228,11 @@ Airtable is the storage and backup for applications, snippets, profile, prompts 
 
 | Table | Holds | Fields |
 | --- | --- | --- |
-| Applications | one row per job | Company (primary), Role, Status (single select), Job URL, Source, Location, Work type, Salary, Recruiter, Recruiter profile, Contact email, Company website, Company summary, Cover letter, Applied via, Applied date, Follow-up date, Notes, Q&A (long text), Tags, Local ID |
+| Applications | one row per job | Company (primary), Role, Status (single select), Job URL, Source, Location, Work type, Salary, Recruiter, Recruiter profile, Contact email, Company profile, Company website, Company summary, Cover letter, Applied via, Applied date, Follow-up date, Notes, Q&A (long text), Tags, Local ID |
 | Snippets | one row per saved text | Label (primary), Value, Category, Sensitive, Order, Use count, Last used, Local ID |
 | Config | one row per setting | Key (primary), Value (long text), Type (text or JSON), Updated |
 
-Config rows hold resume\_text, about\_me\_text, system\_prompt, letter\_template, refine\_prompt, research\_prompt, extraction\_prompt, page\_rules, selectors, models, prices, letter\_defaults, style\_samples, banned\_phrases and autofill. Editing any of them in Airtable changes the extension’s behaviour after the next sync.
+Config rows hold resume\_text, about\_me\_text, models, letter\_defaults, write\_preferences, style\_samples, banned\_phrases, autofill and other non-secret profile/settings values. Editing them in Airtable changes the extension’s behaviour after the next sync.
 
 **Never stored in Airtable:** AI provider keys and the Airtable token. They stay in this browser’s local storage only, are excluded from exports, and are entered once per browser (Chrome and Brave each need their own entry).
 
@@ -342,7 +342,7 @@ Primary buttons use a left-to-right gradient from primary to secondary. Provide 
 2. **Recruiter or company page card (optional):** text explaining the user should open the recruiter’s profile or the company’s LinkedIn page themselves, then press the button (Capture recruiter or Capture company page, chosen from the page type). A recruiter capture shows name, title and profile URL, editable. A company-page capture shows name, tagline, size and website and fills the job card's company and website when empty. Also a manual entry option.
 3. **Company card (optional):** company website field (pre-filled when detected), Research company button, and the saved summary once done, with a Refresh button.
 4. **Generate card:** tone chips (Professional, Warm, Confident, Concise), length slider (Short, Standard, Detailed), model selector, an optional What to emphasise text box, and the primary Generate cover letter button showing an estimated cost.
-5. **Result card:** the streaming letter in an editable text area with word count; Copy (primary), Regenerate, revision request, a history of the last 5 results with Undo and Restore, and Save to tracker. If the job is already in the tracker, the button reads Update application.
+5. **Result card:** the streaming letter in an editable text area with word count; Copy (primary), Regenerate, revision request, and a history of the last 5 results with Undo and Restore. Save to tracker lives in a sticky glass footer so it stays visible while scrolling. Save/update shows a status/details popup only while important tracker fields are missing; if complete, it updates directly. If a cover letter exists, tags can be suggested in the background and saved to the tracker.
 
 The Write tab remembers its state per job URL, so switching tabs or closing the panel never loses work. A New application button resets it.
 

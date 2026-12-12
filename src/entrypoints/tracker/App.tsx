@@ -1,11 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
 import { send } from '../../messaging/client';
 import { nowIso } from '../../shared/utils';
 import { STATUSES, type Application } from '../../storage/schema';
 import { AirtableSyncButton, Button, Card, ToastProvider, useToast } from '../../ui/components';
 import { STORAGE_KEYS } from '../../shared/constants';
 
-type SortKey = 'company' | 'roleTitle' | 'jobDescription' | 'coverLetter' | 'status' | 'appliedDate' | 'followUpDate' | 'source' | 'contactEmail' | 'companyWebsite';
+type SortKey =
+  | 'company'
+  | 'roleTitle'
+  | 'jobDescription'
+  | 'coverLetter'
+  | 'status'
+  | 'appliedDate'
+  | 'followUpDate'
+  | 'source'
+  | 'contactEmail'
+  | 'jobUrl'
+  | 'companyWebsite'
+  | 'companyProfileUrl'
+  | 'recruiterProfileUrl';
 type WidthKey = SortKey | 'tags' | 'notes';
 
 const COLUMNS: Array<{ key: WidthKey; label: string; sortable: boolean }> = [
@@ -14,11 +28,14 @@ const COLUMNS: Array<{ key: WidthKey; label: string; sortable: boolean }> = [
   { key: 'jobDescription', label: 'Job description', sortable: true },
   { key: 'coverLetter', label: 'Cover letter', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
+  { key: 'jobUrl', label: 'Job URL', sortable: true },
+  { key: 'companyWebsite', label: 'Company website', sortable: true },
+  { key: 'companyProfileUrl', label: 'Company profile', sortable: true },
+  { key: 'recruiterProfileUrl', label: 'Recruiter profile', sortable: true },
   { key: 'appliedDate', label: 'Applied', sortable: true },
   { key: 'followUpDate', label: 'Follow-up', sortable: true },
   { key: 'source', label: 'Source', sortable: true },
   { key: 'contactEmail', label: 'Contact email', sortable: true },
-  { key: 'companyWebsite', label: 'Website', sortable: true },
   { key: 'tags', label: 'Tags', sortable: false },
   { key: 'notes', label: 'Notes', sortable: false },
 ];
@@ -40,11 +57,14 @@ function TrackerPage() {
     jobDescription: 280,
     coverLetter: 280,
     status: 130,
+    jobUrl: 190,
+    companyWebsite: 190,
+    companyProfileUrl: 190,
+    recruiterProfileUrl: 190,
     appliedDate: 120,
     followUpDate: 140,
     source: 100,
     contactEmail: 160,
-    companyWebsite: 160,
     tags: 140,
     notes: 180,
   });
@@ -110,6 +130,13 @@ function TrackerPage() {
     setApps((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
   }
 
+  function openInNewTab(raw: string) {
+    const url = raw.trim();
+    if (!url) return;
+    const finalUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    void chrome.tabs.create({ url: finalUrl });
+  }
+
   async function bulkStatus(next: Application['status']) {
     if (!selected.length) return;
     await send('tracker.bulkStatus', { ids: selected, status: next });
@@ -171,7 +198,7 @@ function TrackerPage() {
         </div>
 
         <div className="max-h-[calc(100vh-260px)] overflow-auto rounded-xl border border-[var(--card-border)]">
-          <table className="min-w-[2080px] w-full table-fixed border-collapse text-sm">
+          <table className="min-w-[2680px] w-full table-fixed border-collapse text-sm">
             <thead>
               <tr className="text-left text-xs text-muted">
                 <th className="sticky top-0 z-10 border-b border-r border-[var(--card-border)] bg-[var(--card)] px-2 py-2 text-center" style={{ width: '42px', minWidth: '42px' }}><input type="checkbox" checked={selected.length > 0 && selected.length === filtered.length} onChange={(e) => setSelected(e.target.checked ? filtered.map((a) => a.id) : [])} /></th>
@@ -208,11 +235,42 @@ function TrackerPage() {
                       {STATUSES.map((s) => <option key={s}>{s}</option>)}
                     </select>
                   </td>
+                  <td className="border-b border-r border-[var(--card-border)] p-2">
+                    <div className="flex items-center gap-1">
+                      <input value={a.jobUrl} onChange={(e) => void save({ ...a, jobUrl: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" />
+                      <button type="button" aria-label="Open job URL" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-field text-muted hover:text-ink" onClick={() => openInNewTab(a.jobUrl)} disabled={!a.jobUrl.trim()}>
+                        <ExternalLink size={14} />
+                      </button>
+                    </div>
+                  </td>
+                  <td className="border-b border-r border-[var(--card-border)] p-2">
+                    <div className="flex items-center gap-1">
+                      <input value={a.companyWebsite} onChange={(e) => void save({ ...a, companyWebsite: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" />
+                      <button type="button" aria-label="Open company website" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-field text-muted hover:text-ink" onClick={() => openInNewTab(a.companyWebsite)} disabled={!a.companyWebsite.trim()}>
+                        <ExternalLink size={14} />
+                      </button>
+                    </div>
+                  </td>
+                  <td className="border-b border-r border-[var(--card-border)] p-2">
+                    <div className="flex items-center gap-1">
+                      <input value={a.companyProfileUrl} onChange={(e) => void save({ ...a, companyProfileUrl: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" />
+                      <button type="button" aria-label="Open company profile" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-field text-muted hover:text-ink" onClick={() => openInNewTab(a.companyProfileUrl)} disabled={!a.companyProfileUrl.trim()}>
+                        <ExternalLink size={14} />
+                      </button>
+                    </div>
+                  </td>
+                  <td className="border-b border-r border-[var(--card-border)] p-2">
+                    <div className="flex items-center gap-1">
+                      <input value={a.recruiterProfileUrl} onChange={(e) => void save({ ...a, recruiterProfileUrl: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" />
+                      <button type="button" aria-label="Open recruiter profile" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-field text-muted hover:text-ink" onClick={() => openInNewTab(a.recruiterProfileUrl)} disabled={!a.recruiterProfileUrl.trim()}>
+                        <ExternalLink size={14} />
+                      </button>
+                    </div>
+                  </td>
                   <td className="border-b border-r border-[var(--card-border)] p-2">{a.appliedDate || ''}</td>
                   <td className="border-b border-r border-[var(--card-border)] p-2"><input type="date" value={a.followUpDate || ''} onChange={(e) => void save({ ...a, followUpDate: e.target.value || undefined })} className="h-8 w-full min-w-[130px] rounded-lg bg-field px-2 text-xs" /></td>
                   <td className="border-b border-r border-[var(--card-border)] p-2 break-words">{a.source}</td>
                   <td className="border-b border-r border-[var(--card-border)] p-2"><input value={a.contactEmail} onChange={(e) => void save({ ...a, contactEmail: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" /></td>
-                  <td className="border-b border-r border-[var(--card-border)] p-2"><input value={a.companyWebsite} onChange={(e) => void save({ ...a, companyWebsite: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" /></td>
                   <td className="border-b border-r border-[var(--card-border)] p-2"><input value={a.tags.join(', ')} onChange={(e) => void save({ ...a, tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" /></td>
                   <td className="border-b border-[var(--card-border)] p-2"><textarea rows={1} value={a.notes} onChange={(e) => void save({ ...a, notes: e.target.value })} className="h-8 min-h-[32px] w-full resize-y rounded-lg bg-field px-2 py-1 text-xs" /></td>
                 </tr>

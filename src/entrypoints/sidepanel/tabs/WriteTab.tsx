@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Crosshair, History, RefreshCw, RotateCcw, Sparkles, Undo2, UserRound } from 'lucide-react';
+import { Copy, Crosshair, ExternalLink, History, RefreshCw, RotateCcw, Sparkles, Undo2, UserRound } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
 import { requestSiteAccess } from '../siteAccess';
 import { captureHint } from '../../../features/capture/pageInfo';
 import { MAX_LETTER_HISTORY, WriteDraftSchema, jobDescriptionOf, jobUrlOf, pushLetterVersion, type WriteDraft } from '../../../features/capture/draft';
 import type { CaptureKind } from '../../../features/capture/types';
+import { missingImportantSaveFields, type ImportantSaveField } from '../../../features/tracker/service';
 import { STORAGE_KEYS } from '../../../shared/constants';
 import { findModel, listModelOptions, resolveModel } from '../../../shared/models';
 import { PROVIDERS, PROVIDER_INFO } from '../../../shared/providers';
-import type { Settings } from '../../../storage/schema';
+import { APPLIED_VIA, type Application, type Settings } from '../../../storage/schema';
 import { Button, Card, Toggle, useToast } from '../../../ui/components';
 import type { PageInfo } from '../usePageInfo';
 import { FieldRow, SOURCE_LABEL, Warnings } from './CapturePreview';
@@ -82,6 +83,17 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const [revisionInstruction, setRevisionInstruction] = useState('');
   const [displayLetter, setDisplayLetter] = useState('');
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [showSavePopup, setShowSavePopup] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'Saved' | 'Applied'>('Saved');
+  const [saveStatusRequired, setSaveStatusRequired] = useState(true);
+  const [saveCurrentStatus, setSaveCurrentStatus] = useState<Application['status']>('Saved');
+  const [saveAppliedDate, setSaveAppliedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [saveContactEmail, setSaveContactEmail] = useState('');
+  const [saveNotes, setSaveNotes] = useState('');
+  const [saveAppliedVia, setSaveAppliedVia] = useState<Application['appliedVia'] | ''>('');
+  const [saveCompanyWebsite, setSaveCompanyWebsite] = useState('');
+  const [saveMissingFields, setSaveMissingFields] = useState<ImportantSaveField[]>([]);
+  const [saveSubmitting, setSaveSubmitting] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const writePrefsHydrated = useRef(false);
   const lastWritePrefs = useRef<WritePreferences | null>(null);
@@ -320,14 +332,96 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     toast('Copied.');
   }
 
-  async function saveToTracker() {
+  function openInNewTab(raw: string) {
+    const url = raw.trim();
+    if (!url) return;
+    const finalUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    void chrome.tabs.create({ url: finalUrl });
+  }
+
+  async function saveToTracker(save?: {
+    status?: 'Saved' | 'Applied';
+    appliedDate?: string;
+    notes?: string;
+    appliedVia?: Application['appliedVia'];
+    contactEmail?: string;
+    companyWebsite?: string;
+  }) {
     try {
-      const app = await send('tracker.upsertFromDraft', { draft });
-      update({ ...draft, savedApplicationId: app.id });
+      const website = save?.companyWebsite?.trim() ?? '';
+      const draftToSave = website && website !== draft.jobForm.companyWebsite
+        ? { ...draft, jobForm: { ...draft.jobForm, companyWebsite: website } }
+        : draft;
+      const app = await send('tracker.upsertFromDraft', { draft: draftToSave, save });
+      update({ ...draftToSave, savedApplicationId: app.id });
       toast(`Saved to tracker: ${app.company} · ${app.roleTitle}`);
     } catch (e) {
       toast(toDuxError(e).message, 'error');
     }
+  }
+
+  async function findExistingApplication(): Promise<Application | undefined> {
+    const list = await send('tracker.list');
+    const url = jobUrlOf(draft);
+    return (draft.savedApplicationId ? list.find((a) => a.id === draft.savedApplicationId) : undefined)
+      ?? (url ? list.find((a) => a.jobUrl === url) : undefined);
+  }
+
+  function openSavePopup(existing?: Application) {
+    const currentStatus = existing?.status ?? 'Saved';
+    const defaultStatus: 'Saved' | 'Applied' = currentStatus === 'Applied' ? 'Applied' : 'Saved';
+    const missing = missingImportantSaveFields({
+      status: existing?.status,
+      contactEmail: existing?.contactEmail,
+      companyWebsite: draft.jobForm.companyWebsite || existing?.companyWebsite,
+      notes: existing?.notes,
+    });
+
+    setSaveCurrentStatus(currentStatus);
+    setSaveStatusRequired(missing.includes('status'));
+    setSaveStatus(defaultStatus);
+    setSaveAppliedDate(existing?.appliedDate || new Date().toISOString().slice(0, 10));
+    setSaveContactEmail(existing?.contactEmail ?? '');
+    setSaveNotes(existing?.notes ?? '');
+    setSaveAppliedVia(existing?.appliedVia ?? '');
+    setSaveCompanyWebsite(draft.jobForm.companyWebsite || existing?.companyWebsite || '');
+    setSaveMissingFields(missing);
+    setShowSavePopup(true);
+  }
+
+  async function confirmSaveFromPopup() {
+    const effectiveStatus = saveStatusRequired ? saveStatus : saveCurrentStatus;
+    if (saveStatusRequired && !saveStatus) return;
+    setSaveSubmitting(true);
+    try {
+      await saveToTracker({
+        status: saveStatusRequired ? saveStatus : undefined,
+        appliedDate: effectiveStatus === 'Applied' ? (saveAppliedDate || undefined) : undefined,
+        notes: saveMissingFields.includes('notes') ? (saveNotes.trim() || undefined) : undefined,
+        contactEmail: saveMissingFields.includes('contactEmail') ? (saveContactEmail.trim() || undefined) : undefined,
+        appliedVia: effectiveStatus === 'Applied' ? (saveAppliedVia || undefined) : undefined,
+        companyWebsite: saveMissingFields.includes('companyWebsite') ? (saveCompanyWebsite.trim() || undefined) : undefined,
+      });
+      setShowSavePopup(false);
+    } finally {
+      setSaveSubmitting(false);
+    }
+  }
+
+  async function saveWithRules() {
+    if (!canSaveToTracker) return;
+    const existing = await findExistingApplication();
+    const missing = missingImportantSaveFields({
+      status: existing?.status,
+      contactEmail: existing?.contactEmail,
+      companyWebsite: draft.jobForm.companyWebsite || existing?.companyWebsite,
+      notes: existing?.notes,
+    });
+    if (missing.length) {
+      openSavePopup(existing);
+      return;
+    }
+    await saveToTracker();
   }
 
   async function runResearch() {
@@ -375,10 +469,11 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const modelOptions = settings ? listModelOptions(settings.ai).filter((o) => o.config.id.trim()) : [];
   const selectedModel = settings ? resolveModel(settings.ai, draft.letterOptions.model, settings.defaultModel) : undefined;
   const onCompanySite = !!(page?.url && draft.jobForm.companyWebsite && sameCompanySite(page.url, draft.jobForm.companyWebsite));
+  const canSaveToTracker = !!(draft.jobForm.company.trim() && draft.jobForm.roleTitle.trim());
   if (!loaded) return <div className="mt-4 h-24 animate-pulse rounded-2xl bg-neutral" aria-label="Loading" />;
 
   return (
-    <div className="flex flex-col gap-3 pt-2">
+    <div className="flex flex-col gap-3 pb-24 pt-2">
       <Card title="1. Job post">
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => capture('job')} disabled={!!jobHint || busy !== null} icon={job ? <RefreshCw size={18} /> : <Crosshair size={18} />}>
@@ -445,6 +540,17 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           {(job || jobForm.companyProfileUrl) && (
             <FieldRow label="Company profile" value={jobForm.companyProfileUrl} source={job?.fields.companyLink?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyProfileUrl: v } })} />
           )}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={() => openInNewTab(jobUrlOf(draft))} disabled={!jobUrlOf(draft).trim()} icon={<ExternalLink size={16} />}>
+              Open job page
+            </Button>
+            <Button variant="ghost" onClick={() => openInNewTab(jobForm.companyWebsite)} disabled={!jobForm.companyWebsite.trim()} icon={<ExternalLink size={16} />}>
+              Open company site
+            </Button>
+            <Button variant="ghost" onClick={() => openInNewTab(jobForm.companyProfileUrl)} disabled={!jobForm.companyProfileUrl.trim()} icon={<ExternalLink size={16} />}>
+              Open company profile
+            </Button>
+          </div>
           <div>
             <div className="mb-1 flex items-center justify-between">
               <label htmlFor="f-job-description" className="text-xs font-medium text-muted">Job description</label>
@@ -498,11 +604,11 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             <Button
               variant="ghost"
               onClick={() => {
-                const url = recruiterForm.profileUrl.trim();
-                if (!url) { toast('No recruiter profile URL yet.', 'error'); return; }
-                void chrome.tabs.create({ url: /^https?:\/\//i.test(url) ? url : `https://${url}` });
+                if (!recruiterForm.profileUrl.trim()) { toast('No recruiter profile URL yet.', 'error'); return; }
+                openInNewTab(recruiterForm.profileUrl);
               }}
               disabled={!recruiterForm.profileUrl.trim()}
+              icon={<ExternalLink size={16} />}
             >
               Go to recruiter profile
             </Button>
@@ -727,18 +833,124 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             </div>
           </div>
         </div>
-        <div className="mt-3 border-t border-[var(--card-border)] pt-3">
-          <div className="flex justify-center">
-            <Button
-              className="bg-gradient-to-r from-tertiary to-secondary text-white hover:brightness-110"
-              onClick={() => void saveToTracker()}
-              disabled={!draft.jobForm.company.trim() || !draft.jobForm.roleTitle.trim()}
-            >
-              Save to tracker
-            </Button>
+      </Card>
+
+      <div className="sticky bottom-0 z-20 -mx-1 rounded-xl border border-[var(--card-border)] bg-[var(--card)]/95 p-2 shadow-[var(--shadow)] backdrop-blur-md">
+        <div className="flex justify-center">
+          <Button
+            className="bg-gradient-to-r from-tertiary to-secondary text-white hover:brightness-110"
+            onClick={() => void saveWithRules()}
+            disabled={!canSaveToTracker}
+          >
+            {draft.savedApplicationId ? 'Update application' : 'Save to tracker'}
+          </Button>
+        </div>
+      </div>
+
+      {showSavePopup && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/25 p-3">
+          <div className="w-full max-w-md rounded-[var(--radius-card)] border border-[var(--card-border)] bg-[var(--card)] p-4 shadow-[var(--shadow)] backdrop-blur-md">
+            <h3 className="text-sm font-semibold">Save to tracker</h3>
+            <p className="mt-1 text-xs text-muted">Choose how this application should be saved.</p>
+
+            <div className="mt-3 flex flex-col gap-3">
+              {saveStatusRequired && (
+                <div>
+                  <label htmlFor="save-status" className="mb-1 block text-xs font-medium text-muted">Status</label>
+                  <select
+                    id="save-status"
+                    value={saveStatus}
+                    onChange={(e) => setSaveStatus(e.target.value as 'Saved' | 'Applied')}
+                    className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+                  >
+                    <option value="Saved">Save for later</option>
+                    <option value="Applied">Applied</option>
+                  </select>
+                </div>
+              )}
+
+              {!saveStatusRequired && (
+                <p className="rounded-lg bg-field px-3 py-2 text-xs text-muted">Current status: {saveCurrentStatus}</p>
+              )}
+
+              {(saveStatusRequired ? saveStatus : saveCurrentStatus) === 'Applied' && (
+                <div>
+                  <label htmlFor="save-applied-date" className="mb-1 block text-xs font-medium text-muted">Applied date</label>
+                  <input
+                    id="save-applied-date"
+                    type="date"
+                    value={saveAppliedDate}
+                    onChange={(e) => setSaveAppliedDate(e.target.value)}
+                    className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+                  />
+                </div>
+              )}
+
+              {saveMissingFields.includes('contactEmail') && (
+                <div>
+                  <label htmlFor="save-contact-email" className="mb-1 block text-xs font-medium text-muted">Contact email</label>
+                  <input
+                    id="save-contact-email"
+                    type="email"
+                    value={saveContactEmail}
+                    onChange={(e) => setSaveContactEmail(e.target.value)}
+                    className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+                    placeholder="name@email.com"
+                  />
+                </div>
+              )}
+
+              {saveMissingFields.includes('notes') && (
+                <div>
+                  <label htmlFor="save-notes" className="mb-1 block text-xs font-medium text-muted">Notes</label>
+                  <textarea
+                    id="save-notes"
+                    rows={3}
+                    value={saveNotes}
+                    onChange={(e) => setSaveNotes(e.target.value)}
+                    className="w-full rounded-xl bg-field px-3 py-2 text-sm"
+                    placeholder="Optional notes"
+                  />
+                </div>
+              )}
+
+              {(saveStatusRequired ? saveStatus : saveCurrentStatus) === 'Applied' && (
+                <div>
+                  <label htmlFor="save-applied-via" className="mb-1 block text-xs font-medium text-muted">Applied via</label>
+                  <select
+                    id="save-applied-via"
+                    value={saveAppliedVia}
+                    onChange={(e) => setSaveAppliedVia((e.target.value || '') as Application['appliedVia'] | '')}
+                    className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+                  >
+                    <option value="">Not set</option>
+                    {APPLIED_VIA.map((v) => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </div>
+              )}
+
+              {saveMissingFields.includes('companyWebsite') && (
+                <div>
+                  <label htmlFor="save-company-website" className="mb-1 block text-xs font-medium text-muted">Company website</label>
+                  <input
+                    id="save-company-website"
+                    type="text"
+                    value={saveCompanyWebsite}
+                    onChange={(e) => setSaveCompanyWebsite(e.target.value)}
+                    className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+                    placeholder="https://company.com"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setShowSavePopup(false)} disabled={saveSubmitting}>Cancel</Button>
+              <Button onClick={() => void confirmSaveFromPopup()} disabled={saveSubmitting}>{saveSubmitting ? 'Saving…' : 'Save now'}</Button>
+            </div>
           </div>
         </div>
-      </Card>
+      )}
     </div>
   );
 }

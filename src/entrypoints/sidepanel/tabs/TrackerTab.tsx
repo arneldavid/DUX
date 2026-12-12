@@ -21,6 +21,13 @@ export function TrackerTab() {
   const [deleting, setDeleting] = useState<Application | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
+  const openInNewTab = (raw: string) => {
+    const url = raw.trim();
+    if (!url) return;
+    const finalUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    void chrome.tabs.create({ url: finalUrl });
+  };
+
   const load = async () => {
     const [list, dash, settings] = await Promise.all([send('tracker.list'), send('tracker.dashboard'), send('settings.get')]);
     setApps(list);
@@ -164,16 +171,38 @@ export function TrackerTab() {
             <textarea id="detail-cover-letter" rows={6} value={selected.coverLetter} onChange={(e) => setSelected({ ...selected, coverLetter: e.target.value })} className="min-h-[120px] rounded-xl bg-field px-3 py-2 text-sm" />
             <label className="text-xs text-muted">Status</label>
             <select value={selected.status} onChange={(e) => void saveStatus(selected, e.target.value as Application['status'])} className="h-10 rounded-xl bg-field px-3 text-sm">{STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+            <label className="text-xs text-muted">Job URL</label>
+            <div className="flex gap-2">
+              <input value={selected.jobUrl} onChange={(e) => setSelected({ ...selected, jobUrl: e.target.value })} className="h-10 flex-1 rounded-xl bg-field px-3 text-sm" />
+              <Button variant="ghost" onClick={() => openInNewTab(selected.jobUrl)} disabled={!selected.jobUrl.trim()} icon={<ExternalLink size={16} />}>Open</Button>
+            </div>
             <label className="text-xs text-muted">Follow-up date</label>
             <input type="date" value={selected.followUpDate || ''} onChange={(e) => setSelected({ ...selected, followUpDate: e.target.value || undefined })} className="h-10 rounded-xl bg-field px-3 text-sm" />
             <label className="text-xs text-muted">Contact email</label>
             <div className="flex gap-2"><input value={selected.contactEmail} onChange={(e) => setSelected({ ...selected, contactEmail: e.target.value })} className="h-10 flex-1 rounded-xl bg-field px-3 text-sm" /><Button variant="ghost" onClick={() => navigator.clipboard.writeText(selected.contactEmail || '')}>Copy</Button></div>
+            <label className="text-xs text-muted">Company website</label>
+            <div className="flex gap-2">
+              <input value={selected.companyWebsite} onChange={(e) => setSelected({ ...selected, companyWebsite: e.target.value })} className="h-10 flex-1 rounded-xl bg-field px-3 text-sm" />
+              <Button variant="ghost" onClick={() => openInNewTab(selected.companyWebsite)} disabled={!selected.companyWebsite.trim()} icon={<ExternalLink size={16} />}>Open</Button>
+            </div>
+            <label className="text-xs text-muted">Company profile</label>
+            <div className="flex gap-2">
+              <input value={selected.companyProfileUrl} onChange={(e) => setSelected({ ...selected, companyProfileUrl: e.target.value })} className="h-10 flex-1 rounded-xl bg-field px-3 text-sm" />
+              <Button variant="ghost" onClick={() => openInNewTab(selected.companyProfileUrl)} disabled={!selected.companyProfileUrl.trim()} icon={<ExternalLink size={16} />}>Open</Button>
+            </div>
+            <label className="text-xs text-muted">Recruiter profile</label>
+            <div className="flex gap-2">
+              <input value={selected.recruiterProfileUrl} onChange={(e) => setSelected({ ...selected, recruiterProfileUrl: e.target.value })} className="h-10 flex-1 rounded-xl bg-field px-3 text-sm" />
+              <Button variant="ghost" onClick={() => openInNewTab(selected.recruiterProfileUrl)} disabled={!selected.recruiterProfileUrl.trim()} icon={<ExternalLink size={16} />}>Open</Button>
+            </div>
             <label className="text-xs text-muted">Notes</label>
             <textarea rows={5} value={selected.notes} onChange={(e) => setSelected({ ...selected, notes: e.target.value })} className="rounded-xl bg-field px-3 py-2 text-sm" />
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => void saveApp(selected)}>Save</Button>
-              {selected.jobUrl && <Button variant="secondary" onClick={() => void chrome.tabs.create({ url: selected.jobUrl })}>Open job page</Button>}
-              {selected.companyWebsite && <Button variant="secondary" onClick={() => void chrome.tabs.create({ url: selected.companyWebsite })}>Open company site</Button>}
+              {selected.jobUrl && <Button variant="secondary" onClick={() => openInNewTab(selected.jobUrl)}>Open job page</Button>}
+              {selected.companyWebsite && <Button variant="secondary" onClick={() => openInNewTab(selected.companyWebsite)}>Open company site</Button>}
+              {selected.companyProfileUrl && <Button variant="secondary" onClick={() => openInNewTab(selected.companyProfileUrl)}>Open company profile</Button>}
+              {selected.recruiterProfileUrl && <Button variant="secondary" onClick={() => openInNewTab(selected.recruiterProfileUrl)}>Open recruiter profile</Button>}
               <Button variant="ghost" onClick={() => void deleteWithUndo(selected)} icon={<Trash2 size={16} />}>Delete</Button>
             </div>
           </div>

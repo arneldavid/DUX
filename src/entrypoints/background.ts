@@ -16,6 +16,7 @@ import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../feature
 import { generateLetter, reviseLetter, shortMessage } from '../features/letters/service';
 import { normalizeCompanyOrigin, researchCompany, sameCompanySite, summarizeCompanyText } from '../features/research/service';
 import { applyStatus, dashboard, dueFollowUps, fromCsv, makeApplicationFromDraft, toCsv } from '../features/tracker/service';
+import { buildTagSystemPrompt, buildTagUserPrompt, parseSuggestedTags } from '../features/tracker/tags';
 import { canAutofillUrl, materializeStarterSnippets, reorderSnippets, sortSnippets } from '../features/snippets/service';
 import { airtableTestConnection } from '../services/airtable';
 import { syncWithAirtable } from '../features/sync/service';
@@ -78,6 +79,15 @@ export default defineBackground(() => {
     if (!model) throw new DuxError('no_model', 'Add a model in Settings → AI providers first.');
     return { ai, conn: await connectionFor(model.provider), model };
   };
+
+  const tagRequest = (run: ModelRun, system: string, user: string) => ({
+    model: run.model.config.id,
+    system,
+    messages: [{ role: 'user' as const, content: user }],
+    maxTokens: Math.max(128, Math.min(512, run.model.config.maxTokens ?? 256)),
+    temperature: run.model.config.temperature,
+    effort: run.model.config.effort,
+  });
 
   const hasSidePanel = typeof chrome.sidePanel?.open === 'function';
   const SNIPPET_MENU_ROOT = 'dux-snippets-root';
@@ -389,25 +399,80 @@ export default defineBackground(() => {
       await applications.remove(id);
       await updateBadge();
     },
-    'tracker.upsertFromDraft': async ({ draft }) => {
+    'tracker.upsertFromDraft': async ({ draft, save }) => {
       const list = await applications.list();
       // Same draft saved before (works for hand-typed jobs without a URL), otherwise the same job page.
       const url = jobUrlOf(draft);
       const existing = (draft.savedApplicationId ? list.find((a) => a.id === draft.savedApplicationId) : undefined)
         ?? (url ? list.find((a) => a.jobUrl === url) : undefined);
-      const base = makeApplicationFromDraft(draft);
+      const base = makeApplicationFromDraft(draft, save);
+      const now = new Date().toISOString();
+      const syncState = await toSyncState();
       const app: Application = existing
-        ? {
-          ...existing,
-          ...base,
-          id: existing.id,
-          createdAt: existing.createdAt,
-          updatedAt: existing.updatedAt,
-          activity: [...existing.activity, { at: new Date().toISOString(), text: 'Updated from Write tab' }],
-          syncState: await toSyncState(),
-        }
-        : { ...base, syncState: await toSyncState() };
+        ? (() => {
+          const mergedCore: Application = {
+            ...existing,
+            company: base.company,
+            roleTitle: base.roleTitle,
+            jobUrl: base.jobUrl || existing.jobUrl,
+            source: base.jobUrl ? base.source : existing.source,
+            location: base.location || existing.location,
+            workType: base.workType || existing.workType,
+            jobDescription: base.jobDescription || existing.jobDescription,
+            recruiterName: base.recruiterName || existing.recruiterName,
+            recruiterTitle: base.recruiterTitle || existing.recruiterTitle,
+            recruiterProfileUrl: base.recruiterProfileUrl || existing.recruiterProfileUrl,
+            contactEmail: base.contactEmail || existing.contactEmail,
+            companyProfileUrl: base.companyProfileUrl || existing.companyProfileUrl,
+            companyWebsite: base.companyWebsite || existing.companyWebsite,
+            companySummary: base.companySummary || existing.companySummary,
+            coverLetter: base.coverLetter || existing.coverLetter,
+            letterVersions: base.letterVersions.length ? base.letterVersions : existing.letterVersions,
+            updatedAt: now,
+            activity: [...existing.activity, { at: now, text: 'Updated from Write tab' }],
+            syncState: 'pending',
+          };
+
+          let next = mergedCore;
+          if (save?.status) {
+            next = applyStatus(next, save.status);
+            if (save.status === 'Applied') next.appliedDate = save.appliedDate || next.appliedDate || now.slice(0, 10);
+            if (save.status === 'Saved') next.appliedDate = undefined;
+          }
+          if (save?.notes !== undefined) next.notes = save.notes;
+          if (save?.appliedVia !== undefined) next.appliedVia = save.appliedVia;
+          if (save?.contactEmail !== undefined) next.contactEmail = save.contactEmail;
+          return { ...next, syncState };
+        })()
+        : { ...base, syncState };
       const saved = await applications.save(app);
+
+      if (!saved.tags.length && draft.letterText.trim()) {
+        void withKeepAlive(async () => {
+          try {
+            const latest = await applications.get(saved.id);
+            if (!latest || latest.tags.length) return;
+            const run = await modelRun(draft.letterOptions.model);
+            const aiRes = await run.ai.complete(
+              run.conn,
+              tagRequest(run, buildTagSystemPrompt(), buildTagUserPrompt(draft, draft.letterText)),
+            );
+            const tags = parseSuggestedTags(aiRes.text);
+            if (!tags.length) return;
+            const current = await applications.get(saved.id);
+            if (!current || current.tags.length) return;
+            await applications.save({
+              ...current,
+              tags,
+              syncState: await toSyncState(),
+              activity: [...current.activity, { at: new Date().toISOString(), text: 'Tags suggested by AI' }],
+            });
+          } catch {
+            // Tag suggestions are best-effort and must never block saving.
+          }
+        });
+      }
+
       await updateBadge();
       return saved;
     },

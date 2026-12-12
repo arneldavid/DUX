@@ -35,6 +35,7 @@ export const ApplicationSchema = z.object({
   recruiterTitle: z.string().default(''),
   recruiterProfileUrl: z.string().default(''),
   contactEmail: z.string().default(''),
+  companyProfileUrl: z.string().default(''),
   companyWebsite: z.string().default(''),
   companySummary: z.string().default(''),
   coverLetter: z.string().default(''),

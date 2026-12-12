@@ -129,3 +129,21 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 4. **Phrase blocking is exact and case-insensitive.** "Phrases to avoid" now has active enforcement: when a generated/revised letter still contains a blocked phrase, DUX runs one automatic rewrite pass to remove exact phrase matches. This keeps behavior predictable and avoids aggressive semantic rewrites.
 5. **Airtable Config sync expanded via row keys, not schema changes.** Config table columns stay `Key`, `Value`, `Type`, `Updated`; new behavior is represented by additional keys (for example `write_preferences`, `full_name`, `theme`, `weekly_goal`). This avoids structural table migrations.
 
+## 2026-12-12 - Tracker save flow and link shortcuts
+
+1. **First-save popup, quick updates after.** To avoid repeated friction, Write tab asks for save status/details only on first save from a draft, then uses direct updates for later saves from that same draft.
+2. **Status options simplified at save time.** Popup intentionally offers only two save statuses: `Saved` (save for later) and `Applied`, which matches the user workflow.
+3. **Applied date defaults to today, still editable.** Choosing `Applied` auto-fills today’s date but keeps manual edit available in the popup.
+4. **Conditional popup fields.** Save popup hides fields already filled in the sidepanel draft context (currently company website), so users only fill missing data.
+5. **`companyProfileUrl` added as first-class application data.** Company LinkedIn profile URL is now persisted in local tracker storage, CSV, and Airtable Applications mapping.
+6. **Open-shortcut UX for links.** Full tracker and sidepanel now include direct open-in-new-tab shortcuts for all URL fields, reducing copy/paste navigation.
+7. **Sticky Save footer in Write tab.** Save to Tracker lives in a sticky glass footer with extra bottom spacing to stay visible without blocking lower content.
+
+## 2026-12-12 - Save popup completion rule, tag generation and Airtable errors
+
+1. **Popup trigger now depends on missing important fields.** Instead of first-save-only, popup appears on save/update while any important field is empty (`status`, `contactEmail`, `companyWebsite`, `notes`). Once complete, save/update is direct.
+2. **`Applied via` only for Applied.** The popup only renders `Applied via` when effective status is `Applied`; this keeps Save-for-later flow minimal.
+3. **Contact email added to save popup.** This fills tracker data earlier and reduces empty rows.
+4. **AI tags are best-effort and letter-dependent.** Tags are generated in background only when a cover letter exists and tracker tags are still empty. No cover letter means no tag generation call.
+5. **Airtable error details are surfaced.** 422/other request failures now show Airtable's message (for example unknown field names) so base fixes are clear.
+

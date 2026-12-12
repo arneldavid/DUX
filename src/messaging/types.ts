@@ -30,7 +30,7 @@ import type { CaptureKind, CaptureResult, PageType } from '../features/capture/t
 import type { LetterOptions, LetterResult } from '../features/letters/types';
 import type { CompanyResearchResult } from '../features/research/types';
 import type { Application } from '../storage/schema';
-import type { TrackerDashboard } from '../features/tracker/service';
+import type { TrackerDashboard, TrackerSaveOptions } from '../features/tracker/service';
 
 /** Every message between UI and background is defined here (spec section 4). Add a feature = add types. */
 export interface MessageMap {
@@ -66,7 +66,7 @@ export interface MessageMap {
   'tracker.list': { req: void; res: Application[] };
   'tracker.save': { req: Application; res: Application };
   'tracker.remove': { req: { id: string }; res: void };
-  'tracker.upsertFromDraft': { req: { draft: WriteDraft }; res: Application };
+  'tracker.upsertFromDraft': { req: { draft: WriteDraft; save?: TrackerSaveOptions }; res: Application };
   'tracker.dashboard': { req: void; res: TrackerDashboard };
   'tracker.exportCsv': { req: void; res: { csv: string } };
   'tracker.importCsv': { req: { csv: string }; res: { imported: number } };
