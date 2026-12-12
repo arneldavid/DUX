@@ -11,8 +11,9 @@ export default defineConfig({
     description: 'Personal job application assistant: cover letters, tracker and snippets.',
     // Spec section 4 permissions. "tabs" is added for page detection (spec section 7); see docs/DECISIONS.md.
     permissions: ['sidePanel', 'storage', 'unlimitedStorage', 'activeTab', 'scripting', 'contextMenus', 'tabs'],
-    host_permissions: ['https://api.anthropic.com/*', 'https://api.airtable.com/*'],
-    // Autofill (milestone 6) asks for site access at runtime, not at install.
+    // AI providers (Claude, OpenAI, OpenRouter) and Airtable. See docs/DECISIONS.md.
+    host_permissions: ['https://api.anthropic.com/*', 'https://api.openai.com/*', 'https://openrouter.ai/*', 'https://api.airtable.com/*'],
+    // Autofill (milestone 6) and the local LM Studio server ask for access at runtime, not at install.
     optional_host_permissions: ['https://*/*', 'http://*/*'],
     action: { default_title: 'Open DUX' },
     commands: {

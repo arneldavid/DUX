@@ -1,7 +1,8 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Moon, PenLine, ClipboardList, MessageSquareText, Settings as SettingsIcon, Sun } from 'lucide-react';
 import { send } from '../../messaging/client';
 import type { Settings } from '../../storage/schema';
+import { PROVIDERS, PROVIDER_INFO, PROVIDER_SECRET_KEY } from '../../shared/providers';
 import { IconButton, Tag, ToastProvider } from '../../ui/components';
 import { PAGE_TYPE_LABEL } from '../../features/capture/pageInfo';
 import { usePageInfo } from './usePageInfo';
@@ -22,18 +23,21 @@ export function App() {
   const [tab, setTab] = useState<TabId>('write');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [popupMode, setPopupMode] = useState(false);
-  const [onboarding, setOnboarding] = useState<{ hasClaudeKey: boolean; hasResume: boolean; hasSnippets: boolean } | null>(null);
+  const [onboarding, setOnboarding] = useState<{ hasAiProvider: boolean; hasResume: boolean; hasSnippets: boolean } | null>(null);
   const [dismissOnboarding, setDismissOnboarding] = useState(false);
   const page = usePageInfo();
 
   const loadOnboarding = async () => {
-    const [secretStatus, profile, snippets] = await Promise.all([
+    const [secretStatus, profile, snippets, cfg] = await Promise.all([
       send('secrets.status'),
       send('profile.get'),
       send('snippets.list'),
+      send('settings.get'),
     ]);
+    // Ready = at least one provider with a model and (if it needs one) a saved key.
+    const aiReady = PROVIDERS.some((p) => cfg.ai[p].models.length > 0 && (!PROVIDER_INFO[p].requiresKey || secretStatus[PROVIDER_SECRET_KEY[p]]));
     setOnboarding({
-      hasClaudeKey: secretStatus.claudeApiKey,
+      hasAiProvider: aiReady,
       hasResume: !!profile.resumeText.trim(),
       hasSnippets: snippets.length > 0,
     });
@@ -57,7 +61,7 @@ export function App() {
     settings?.theme === 'dark' ||
     (settings?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   const toggleTheme = async () => setSettings(await send('settings.update', { theme: dark ? 'light' : 'dark' }));
-  const showOnboarding = !!onboarding && !dismissOnboarding && (!onboarding.hasClaudeKey || !onboarding.hasResume || !onboarding.hasSnippets);
+  const showOnboarding = !!onboarding && !dismissOnboarding && (!onboarding.hasAiProvider || !onboarding.hasResume || !onboarding.hasSnippets);
 
   return (
     <ToastProvider>
@@ -102,7 +106,7 @@ export function App() {
                 <button className="text-xs text-muted hover:text-ink" onClick={() => setDismissOnboarding(true)}>Hide</button>
               </div>
               <ol className="space-y-1 text-xs text-muted">
-                <li className={onboarding.hasClaudeKey ? 'text-success' : ''}>{onboarding.hasClaudeKey ? '✓' : '•'} Add Claude API key</li>
+                <li className={onboarding.hasAiProvider ? 'text-success' : ''}>{onboarding.hasAiProvider ? '✓' : '•'} Set up an AI provider (key + model)</li>
                 <li className={onboarding.hasResume ? 'text-success' : ''}>{onboarding.hasResume ? '✓' : '•'} Add resume text in My profile</li>
                 <li className={onboarding.hasSnippets ? 'text-success' : ''}>{onboarding.hasSnippets ? '✓' : '•'} Add your first snippets</li>
               </ol>

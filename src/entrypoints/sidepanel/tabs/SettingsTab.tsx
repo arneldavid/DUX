@@ -3,8 +3,25 @@ import { Eye, EyeOff, KeyRound } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
 import { STORAGE_KEYS } from '../../../shared/constants';
+import type { SecretsStatus } from '../../../messaging/types';
+import { PROVIDERS, PROVIDER_INFO } from '../../../shared/providers';
+import { resolveModel } from '../../../shared/models';
 import type { Profile, Settings } from '../../../storage/schema';
 import { Button, Card, Input, IconButton, Tag, useToast } from '../../../ui/components';
+import { AiProvidersCard } from './AiProvidersCard';
+
+type AiPart = Pick<Settings, 'ai' | 'defaultModel'>;
+const aiPart = (s: Settings): AiPart => ({ ai: s.ai, defaultModel: s.defaultModel });
+
+/** Returns a message when the model lists can't be saved (empty or duplicate IDs). */
+function modelListProblem(s: Settings): string | null {
+  for (const p of PROVIDERS) {
+    const ids = s.ai[p].models.map((m) => m.id.trim());
+    if (ids.some((id) => !id)) return `${PROVIDER_INFO[p].label}: fill in or remove the empty model.`;
+    if (new Set(ids).size !== ids.length) return `${PROVIDER_INFO[p].label}: the same model ID is listed twice.`;
+  }
+  return null;
+}
 
 interface Props {
   settings: Settings | null;
@@ -13,9 +30,8 @@ interface Props {
 
 export function SettingsTab({ settings, onSettings }: Props) {
   const toast = useToast();
-  const [hasClaudeKey, setHasClaudeKey] = useState<boolean | null>(null);
-  const [claudeKey, setClaudeKey] = useState('');
-  const [showClaudeKey, setShowClaudeKey] = useState(false);
+  const [secretStatus, setSecretStatus] = useState<SecretsStatus | null>(null);
+  const [savedAi, setSavedAi] = useState<AiPart | null>(null);
 
   const [hasAirtableToken, setHasAirtableToken] = useState<boolean | null>(null);
   const [airtableToken, setAirtableToken] = useState('');
@@ -31,10 +47,10 @@ export function SettingsTab({ settings, onSettings }: Props) {
 
   useEffect(() => {
     void send('secrets.status').then((s) => {
-      setHasClaudeKey(s.claudeApiKey);
+      setSecretStatus(s);
       setHasAirtableToken(s.airtableToken);
     }).catch(() => {
-      setHasClaudeKey(false);
+      setSecretStatus(null);
       setHasAirtableToken(false);
     });
 
@@ -60,10 +76,17 @@ export function SettingsTab({ settings, onSettings }: Props) {
     return () => chrome.storage.onChanged.removeListener(onChanged);
   }, []);
 
+  // Compare against what's stored, so unsaved edits still show as unsaved after switching tabs and back.
   useEffect(() => {
-    if (!settings) return;
-    if (!savedAirtable) setSavedAirtable(settings.airtable);
-  }, [settings, savedAirtable]);
+    void send('settings.get').then((stored) => {
+      setSavedAirtable((cur) => cur ?? stored.airtable);
+      setSavedAi((cur) => cur ?? aiPart(stored));
+    }).catch(() => {});
+  }, []);
+
+  const aiDirty = useMemo(() =>
+    !!settings && !!savedAi && JSON.stringify(aiPart(settings)) !== JSON.stringify(savedAi),
+  [settings, savedAi]);
 
   const profileDirty = useMemo(() =>
     !!profile && !!savedProfile && JSON.stringify(profile) !== JSON.stringify(savedProfile),
@@ -73,48 +96,10 @@ export function SettingsTab({ settings, onSettings }: Props) {
     !!settings && !!savedAirtable && JSON.stringify(settings.airtable) !== JSON.stringify(savedAirtable),
   [settings, savedAirtable]);
 
-  const localUnsaved = Number(profileDirty) + Number(airtableDirty);
+  const localUnsaved = Number(profileDirty) + Number(airtableDirty) + Number(aiDirty);
   const totalUnsaved = (airtableStatus?.unsaved ?? 0) + localUnsaved;
 
-  const hasPendingChanges = profileDirty || airtableDirty || ((airtableStatus?.unsaved ?? 0) > 0);
-
-  async function saveClaudeKey() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const typed = claudeKey.trim();
-      if (!typed) throw new Error('Paste a key first.');
-      await send('secrets.set', { claudeApiKey: typed });
-      setHasClaudeKey(true);
-      setClaudeKey('');
-      setMessage({ ok: true, text: 'Claude key saved.' });
-    } catch (e) {
-      setMessage({ ok: false, text: toDuxError(e).message });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function testClaudeKey() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      await send('claude.testKey');
-      setMessage({ ok: true, text: 'Claude key works.' });
-    } catch (e) {
-      setMessage({ ok: false, text: toDuxError(e).message });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeClaudeKey() {
-    await send('secrets.set', { claudeApiKey: '' });
-    setHasClaudeKey(false);
-    setClaudeKey('');
-    setMessage(null);
-    toast('Claude key removed.');
-  }
+  const hasPendingChanges = profileDirty || airtableDirty || aiDirty || ((airtableStatus?.unsaved ?? 0) > 0);
 
   async function saveAirtableTokenOnly() {
     setBusy(true);
@@ -164,9 +149,25 @@ export function SettingsTab({ settings, onSettings }: Props) {
 
   async function saveChanges() {
     if (!settings || !profile) return;
+    const problem = aiDirty ? modelListProblem(settings) : null;
+    if (problem) {
+      toast(problem, 'error');
+      return;
+    }
     setBusy(true);
     try {
       let nextSettings = settings;
+      if (aiDirty) {
+        const trimmed = Object.fromEntries(PROVIDERS.map((p) => [p, {
+          ...settings.ai[p],
+          models: settings.ai[p].models.map((m) => ({ ...m, id: m.id.trim(), label: m.label.trim() })),
+        }])) as Settings['ai'];
+        // If the default model was removed, fall back to the first remaining one.
+        const defaultModel = resolveModel(trimmed, settings.defaultModel, settings.defaultModel)?.ref ?? '';
+        nextSettings = await send('settings.update', { ai: trimmed, defaultModel });
+        onSettings(nextSettings);
+        setSavedAi(aiPart(nextSettings));
+      }
       if (airtableDirty) {
         nextSettings = await send('settings.update', { airtable: settings.airtable });
         onSettings(nextSettings);
@@ -194,38 +195,9 @@ export function SettingsTab({ settings, onSettings }: Props) {
 
   return (
     <div className="flex flex-col gap-3 pt-2">
-      <Card title="AI connection">
-        <div className="mb-2 flex items-center gap-2">
-          <span className="text-xs font-medium text-muted">Claude API key</span>
-          {hasClaudeKey !== null && <Tag tone={hasClaudeKey ? 'success' : 'accent'}>{hasClaudeKey ? 'Saved' : 'Not set'}</Tag>}
-        </div>
-        <details className="mt-2 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
-          <summary className="cursor-pointer text-xs font-medium text-muted">AI setup</summary>
-          <div className="mt-2">
-            <div className="flex items-end gap-2">
-              <Input
-                className="flex-1"
-                label="Paste Claude key"
-                type={showClaudeKey ? 'text' : 'password'}
-                value={claudeKey}
-                onChange={(e) => setClaudeKey(e.target.value)}
-                placeholder={hasClaudeKey ? '•••••••• (saved)' : 'sk-ant-…'}
-                icon={<KeyRound size={18} strokeWidth={1.75} />}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <IconButton label={showClaudeKey ? 'Hide key' : 'Show key'} onClick={() => setShowClaudeKey((v) => !v)} className="mb-0.5">
-                {showClaudeKey ? <EyeOff size={18} strokeWidth={1.75} /> : <Eye size={18} strokeWidth={1.75} />}
-              </IconButton>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button onClick={saveClaudeKey} disabled={busy || !claudeKey.trim()}>Save key</Button>
-              <Button className="h-8 px-3 text-xs" variant="ghost" onClick={testClaudeKey} disabled={busy || !hasClaudeKey}>Test key</Button>
-              {hasClaudeKey && <Button className="h-8 px-3 text-xs" variant="ghost" onClick={removeClaudeKey}>Remove key</Button>}
-            </div>
-          </div>
-        </details>
-      </Card>
+      {settings && (
+        <AiProvidersCard settings={settings} onChange={onSettings} secrets={secretStatus} onSecrets={setSecretStatus} />
+      )}
 
       <Card title="Airtable connection">
         <div className="flex flex-wrap items-center gap-2">

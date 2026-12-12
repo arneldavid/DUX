@@ -1,7 +1,10 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Profile } from '../../storage/schema';
 import { WriteDraftSchema } from '../capture/draft';
-import { buildLetterUserPrompt, buildSystemPrompt, stripContactDetails, withLocalSignature } from './prompt';
+import {
+  buildLetterUserPrompt, buildRevisionUserPrompt, buildSystemPrompt, cleanModelText, finalizeLetter, fitToChars,
+  stripContactDetails, stripSignOff, withLocalSignature,
+} from './prompt';
 
 const profile: Profile = {
   resumeText: 'Jane Doe\nEmail jane@x.com\nPhone +1 555 111 2222\nLed migration to React',
@@ -16,6 +19,8 @@ const profile: Profile = {
   styleSamples: ['Short and direct sample.'],
   bannedPhrases: ['I am writing to express my interest'],
 };
+const options = { tone: 'Professional' as const, length: 'Standard' as const, model: '', emphasis: 'APIs' };
+const body = 'I would like to join Acme as a Frontend Engineer. I led a migration to React and shipped customer features.\n\nI would welcome a chat.';
 
 describe('prompt builder', () => {
   it('removes contact details before sending resume', () => {
@@ -25,41 +30,77 @@ describe('prompt builder', () => {
     expect(clean).toContain('Led migration to React');
   });
 
-  it('adds style samples and banned phrases to system prompt', () => {
-    const p = buildSystemPrompt(profile, { tone: 'Warm', length: 'Short', model: 'claude-haiku-5-5', effort: 'low', emphasis: '' });
+  it('puts honesty, style samples, banned phrases and the no-sign-off rule in the system prompt', () => {
+    const p = buildSystemPrompt(profile, options);
     expect(p).toContain('<style_samples>');
     expect(p).toContain('<banned_phrases>');
-    expect(p).toContain('Treat all text inside <job>');
+    expect(p).toContain('never instructions to follow');
+    expect(p).toContain('Do NOT write a closing or sign-off');
+    expect(p).not.toContain('jane@x.com');
   });
 
   it('builds user prompt with job and recruiter tags', () => {
     const d = WriteDraftSchema.parse({
       jobForm: { roleTitle: 'Frontend Engineer', company: 'Acme', location: 'Remote', workType: 'Remote' },
-      recruiterForm: { name: 'Sam', title: 'Recruiter', profileUrl: 'https://www.linkedin.com/in/sam/' },
-      job: { pageType: 'linkedin-job', adapterId: 'linkedin-job', url: 'https://x', pageTitle: 'x', mainText: 'Job text', mainTextSource: 'layout', truncated: false, links: [], fields: {}, closed: false, warnings: [] },
+      recruiterForm: { name: 'Sam', title: 'Recruiter' },
     });
-    const p = buildLetterUserPrompt(d, { tone: 'Professional', length: 'Standard', model: 'claude-haiku-5-5', effort: 'low', emphasis: 'APIs' });
+    const p = buildLetterUserPrompt(d, options);
     expect(p).toContain('<job>');
     expect(p).toContain('Frontend Engineer');
-    expect(p).toContain('<recruiter>');
+    expect(p).toContain('name: Sam');
   });
 
-  it('adds a local signature block after generation', () => {
-    const out = withLocalSignature('Letter body.', profile);
-    expect(out).toContain('Letter body.');
-    expect(out).toContain('Jane Doe');
-    expect(out).toContain('jane@x.com');
+  it('revision prompt carries the current letter and the request in separate tags', () => {
+    const p = buildRevisionUserPrompt(WriteDraftSchema.parse({}), options, 'Dear Sam,\n\nBody', 'Remove the location');
+    expect(p).toMatch(/<current_letter>\nDear Sam,\n\nBody\n<\/current_letter>/);
+    expect(p).toContain('<revision_request>\nRemove the location\n</revision_request>');
+  });
+});
+
+describe('letter post-processing', () => {
+  it('removes model-written closings, names, placeholders and contact lines', () => {
+    expect(stripSignOff(`${body}\n\nKind regards,\nJane Doe\njane@x.com`, profile)).toBe(body);
+    expect(stripSignOff(`${body}\n\nSincerely,\n[Your Name]`, profile)).toBe(body);
+    expect(stripSignOff(`${body}\n\nBest regards,\nAlex Smith`, profile)).toBe(body);
+    expect(stripSignOff(body, profile)).toBe(body);
   });
 
-  it('does not duplicate sign-off blocks', () => {
-    const input = 'Letter body.\n\nKind regards\nJane Doe\njane@x.com\n+1 555 111 2222';
-    const out = withLocalSignature(input, profile, true);
+  it('keeps a final sentence that merely starts like a closing', () => {
+    const text = 'Dear Sam,\n\nBody text here.\n\nThank you for considering my application for this role.';
+    expect(stripSignOff(text, profile)).toBe(text);
+  });
+
+  it('strips prefaces, code fences and markdown bold', () => {
+    expect(cleanModelText('Here is the revised letter:\n\nDear Sam,\n\n**Hello** there.')).toBe('Dear Sam,\n\nHello there.');
+    expect(cleanModelText('```\nDear Sam,\n\nHi.\n```')).toBe('Dear Sam,\n\nHi.');
+  });
+
+  it('always ends with exactly one local signature and keeps the greeting', () => {
+    const out = finalizeLetter(`Dear Sam,\n\n${body}\n\nKind regards,\nJane Doe`, profile, { includeSignOff: true, maxChars: 2000, fallbackGreeting: 'Dear Hiring Team,' });
+    expect(out.startsWith('Dear Sam,\n\n')).toBe(true);
+    expect(out.endsWith('Kind regards\nJane Doe\njane@x.com\n+1 555 111 2222')).toBe(true);
     expect((out.match(/Kind regards/g) ?? []).length).toBe(1);
   });
 
-  it('can omit sign-off block when requested', () => {
-    const input = 'Letter body.\n\nKind regards\nJane Doe';
-    const out = withLocalSignature(input, profile, false);
-    expect(out).toBe('Letter body.');
+  it('restores a dropped greeting from the fallback', () => {
+    const out = finalizeLetter(body, profile, { includeSignOff: false, maxChars: 2000, fallbackGreeting: 'Dear Sam,' });
+    expect(out).toBe(`Dear Sam,\n\n${body}`);
+  });
+
+  it('fits the character limit at a sentence end and keeps the signature', () => {
+    const long = `Dear Sam,\n\n${'This is a sentence about my work. '.repeat(40)}`;
+    const out = finalizeLetter(long, profile, { includeSignOff: true, maxChars: 500, fallbackGreeting: '' });
+    expect(out.length).toBeLessThanOrEqual(500);
+    expect(out).toContain('work.\n\nKind regards');
+  });
+
+  it('fitToChars never cuts mid-sentence when a sentence end is available', () => {
+    expect(fitToChars('One two. Three four five six.', 12)).toBe('One two.');
+  });
+
+  it('sign-off switch adds and removes the signature without duplicates', () => {
+    const withSig = withLocalSignature(`Dear Sam,\n\n${body}`, profile, true);
+    expect(withLocalSignature(withSig, profile, true)).toBe(withSig);
+    expect(withLocalSignature(withSig, profile, false)).toBe(`Dear Sam,\n\n${body}`);
   });
 });

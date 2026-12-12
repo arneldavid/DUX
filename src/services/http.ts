@@ -7,6 +7,8 @@ export interface HttpOptions {
   timeoutMs?: number;
   maxRetries?: number;
   baseDelayMs?: number;
+  /** Retry after a timeout or network failure. Off for AI calls, which are slow and would multiply the wait. */
+  retryNetworkErrors?: boolean;
 }
 
 /**
@@ -24,7 +26,7 @@ export async function fetchWithRetry(url: string, init: RequestInit, opts: HttpO
       res = await doFetch(url, { ...init, signal: AbortSignal.timeout(opts.timeoutMs ?? HTTP.timeoutMs) });
     } catch (e) {
       const timedOut = e instanceof DOMException && e.name === 'TimeoutError';
-      if (attempt >= max) {
+      if (attempt >= max || opts.retryNetworkErrors === false) {
         throw timedOut
           ? new DuxError('timeout', 'The request took too long. Please try again.')
           : new DuxError('offline', "Can't reach the server. Check your internet connection.");

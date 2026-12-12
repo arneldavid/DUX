@@ -27,6 +27,15 @@ describe('tracker service', () => {
     expect(rows[0]?.tags).toEqual(['one', 'two']);
   });
 
+  it('roundtrips a multi-line cover letter with commas and quotes through csv', () => {
+    const draft = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev' }, letterText: 'Dear Sam,\n\nI "love" APIs, really.\r\n\nKind regards\nJane' });
+    const second = makeApplicationFromDraft(WriteDraftSchema.parse({ jobForm: { company: 'Beta', roleTitle: 'QA' } }));
+    const rows = fromCsv(toCsv([makeApplicationFromDraft(draft), second]));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.coverLetter).toBe('Dear Sam,\n\nI "love" APIs, really.\r\n\nKind regards\nJane');
+    expect(rows[1]?.company).toBe('Beta');
+  });
+
   it('builds dashboard counts', () => {
     const d = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev' } });
     const a = makeApplicationFromDraft(d);

@@ -1,4 +1,4 @@
-﻿import type { WriteDraft } from '../capture/draft';
+import type { WriteDraft } from '../capture/draft';
 import { nowIso, newId } from '../../shared/utils';
 import { ApplicationSchema, STATUSES, type Application } from '../../storage/schema';
 
@@ -95,42 +95,48 @@ export function dashboard(apps: Application[], today = new Date()): TrackerDashb
   return { weeklyApplied, statusCounts, perDay, responseBySource };
 }
 
-const esc = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+const esc = (v: string) => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 
 export function toCsv(apps: Application[]): string {
-  const headers = ['id','company','roleTitle','jobDescription','status','jobUrl','source','location','workType','contactEmail','companyWebsite','appliedDate','followUpDate','notes','tags'];
+  const headers = ['id','company','roleTitle','jobDescription','coverLetter','status','jobUrl','source','location','workType','contactEmail','companyWebsite','appliedDate','followUpDate','notes','tags'];
   const rows = apps.map((a) => [
-    a.id, a.company, a.roleTitle, a.jobDescription, a.status, a.jobUrl, a.source, a.location, a.workType ?? '', a.contactEmail, a.companyWebsite,
+    a.id, a.company, a.roleTitle, a.jobDescription, a.coverLetter, a.status, a.jobUrl, a.source, a.location, a.workType ?? '', a.contactEmail, a.companyWebsite,
     a.appliedDate ?? '', a.followUpDate ?? '', a.notes, a.tags.join('|'),
   ]);
   return [headers.join(','), ...rows.map((r) => r.map((v) => esc(String(v ?? ''))).join(','))].join('\n');
 }
 
-function parseCsvLine(line: string): string[] {
-  const out: string[] = [];
+/** RFC 4180 parsing: quoted fields may contain commas, quotes ("") and line breaks (cover letters do). */
+export function parseCsv(csv: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
   let cur = '';
   let q = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
+  const text = csv.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
     if (q) {
-      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; }
       else if (ch === '"') q = false;
       else cur += ch;
-    } else if (ch === ',') {
-      out.push(cur); cur = '';
     } else if (ch === '"') q = true;
-    else cur += ch;
+    else if (ch === ',') { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur); cur = '';
+      rows.push(row); row = [];
+    } else cur += ch;
   }
-  out.push(cur);
-  return out;
+  row.push(cur);
+  rows.push(row);
+  return rows.filter((r) => r.some((c) => c.trim()));
 }
 
 export function fromCsv(csv: string): Partial<Application>[] {
-  const lines = csv.split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length < 2) return [];
-  const headers = parseCsvLine(lines[0] ?? '');
-  return lines.slice(1).map((line) => {
-    const cols = parseCsvLine(line);
+  const rows = parseCsv(csv);
+  if (rows.length < 2) return [];
+  const headers = rows[0] ?? [];
+  return rows.slice(1).map((cols) => {
     const row: Record<string, string> = {};
     headers.forEach((h, i) => { if (h) row[h] = cols[i] ?? ''; });
     return {
@@ -138,6 +144,7 @@ export function fromCsv(csv: string): Partial<Application>[] {
       company: row.company || '',
       roleTitle: row.roleTitle || '',
       jobDescription: row.jobDescription || '',
+      coverLetter: row.coverLetter || '',
       status: (STATUSES as readonly string[]).includes(row.status ?? '') ? ((row.status ?? 'Saved') as Application['status']) : 'Saved',
       jobUrl: row.jobUrl || '',
       source: row.source || 'Other',

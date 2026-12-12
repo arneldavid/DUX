@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { CURRENT_SCHEMA_VERSION, DEFAULT_MODEL } from '../shared/constants';
+import { CURRENT_SCHEMA_VERSION } from '../shared/constants';
+import { LMSTUDIO_DEFAULT_URL, MAX_MODELS_PER_PROVIDER, REASONING_EFFORTS } from '../shared/providers';
 
 const iso = z.string();
 const base = { id: z.string(), createdAt: iso, updatedAt: iso };
@@ -82,10 +83,41 @@ export const ProfileSchema = z.object({
 });
 export type Profile = z.infer<typeof ProfileSchema>;
 
+/**
+ * One model the user added in Settings. Every parameter is optional: null means "don't send it, use the model's default",
+ * because models differ in what they accept (see shared/providers.ts).
+ */
+export const ModelConfigSchema = z.object({
+  id: z.string().trim().min(1).max(200),
+  label: z.string().trim().max(60).default(''),
+  maxTokens: z.number().int().min(16).max(200_000).nullable().default(null),
+  temperature: z.number().min(0).max(2).nullable().default(null),
+  effort: z.enum(REASONING_EFFORTS).nullable().default(null),
+  /** USD per million tokens, used for the cost estimate. */
+  inputPrice: z.number().min(0).nullable().default(null),
+  outputPrice: z.number().min(0).nullable().default(null),
+});
+export type ModelConfig = z.infer<typeof ModelConfigSchema>;
+
+const modelList = (defaults: ModelConfig[]) => z.array(ModelConfigSchema).max(MAX_MODELS_PER_PROVIDER).default(defaults);
+const starterModel = (id: string, inputPrice: number, outputPrice: number): ModelConfig => ({
+  id, label: '', maxTokens: null, temperature: null, effort: null, inputPrice, outputPrice,
+});
+
+/** Starter entries keep existing installs working; they are ordinary, editable list items. */
+export const AiSettingsSchema = z.object({
+  anthropic: z.object({ models: modelList([starterModel('claude-haiku-5-5', 1, 5), starterModel('claude-sonnet-5-5', 3, 15)]) }).prefault({}),
+  openai: z.object({ models: modelList([]) }).prefault({}),
+  openrouter: z.object({ models: modelList([]) }).prefault({}),
+  lmstudio: z.object({ models: modelList([]), baseUrl: z.string().trim().default(LMSTUDIO_DEFAULT_URL) }).prefault({}),
+});
+export type AiSettings = z.infer<typeof AiSettingsSchema>;
+
 /** Non-secret settings. Keys and tokens live in SecretsSchema, never here. */
 export const SettingsSchema = z.object({
-  defaultModel: z.string().default(DEFAULT_MODEL),
-  effort: z.enum(['low', 'medium', 'high']).default('low'),
+  /** A model reference "provider:modelId" (see shared/models.ts). Older plain IDs are read as Claude models. */
+  defaultModel: z.string().default('anthropic:claude-haiku-5-5'),
+  ai: AiSettingsSchema.prefault({}),
   letterDefaults: z
     .object({
       tone: z.enum(['Professional', 'Warm', 'Confident', 'Concise']).default('Professional'),
@@ -122,6 +154,9 @@ export type Settings = z.infer<typeof SettingsSchema>;
 /** Secrets: chrome.storage.local only, read only by the background worker (spec rule 6). */
 export const SecretsSchema = z.object({
   claudeApiKey: z.string().default(''),
+  openaiApiKey: z.string().default(''),
+  openrouterApiKey: z.string().default(''),
+  lmstudioApiKey: z.string().default(''),
   airtableToken: z.string().default(''),
 });
 export type Secrets = z.infer<typeof SecretsSchema>;

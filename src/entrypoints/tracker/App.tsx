@@ -1,17 +1,18 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { send } from '../../messaging/client';
 import { nowIso } from '../../shared/utils';
 import { STATUSES, type Application } from '../../storage/schema';
 import { Button, Card, Tag, ToastProvider, useToast } from '../../ui/components';
 import { STORAGE_KEYS } from '../../shared/constants';
 
-type SortKey = 'company' | 'roleTitle' | 'jobDescription' | 'status' | 'appliedDate' | 'followUpDate' | 'source' | 'contactEmail' | 'companyWebsite';
+type SortKey = 'company' | 'roleTitle' | 'jobDescription' | 'coverLetter' | 'status' | 'appliedDate' | 'followUpDate' | 'source' | 'contactEmail' | 'companyWebsite';
 type WidthKey = SortKey | 'tags' | 'notes';
 
 const COLUMNS: Array<{ key: WidthKey; label: string; sortable: boolean }> = [
   { key: 'company', label: 'Company', sortable: true },
   { key: 'roleTitle', label: 'Role', sortable: true },
   { key: 'jobDescription', label: 'Job description', sortable: true },
+  { key: 'coverLetter', label: 'Cover letter', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
   { key: 'appliedDate', label: 'Applied', sortable: true },
   { key: 'followUpDate', label: 'Follow-up', sortable: true },
@@ -38,6 +39,7 @@ function TrackerPage() {
     company: 180,
     roleTitle: 210,
     jobDescription: 280,
+    coverLetter: 280,
     status: 130,
     appliedDate: 120,
     followUpDate: 140,
@@ -90,7 +92,7 @@ function TrackerPage() {
 
   const filtered = useMemo(() => {
     const list = apps.filter((a) => {
-      const text = `${a.company} ${a.roleTitle} ${a.notes} ${a.tags.join(' ')}`.toLowerCase();
+      const text = `${a.company} ${a.roleTitle} ${a.notes} ${a.coverLetter} ${a.tags.join(' ')}`.toLowerCase();
       if (!text.includes(q.toLowerCase())) return false;
       if (status !== 'All' && a.status !== status) return false;
       if (source !== 'All' && a.source !== source) return false;
@@ -185,7 +187,7 @@ function TrackerPage() {
         </div>
 
         <div className="max-h-[calc(100vh-260px)] overflow-auto rounded-xl border border-[var(--card-border)]">
-          <table className="min-w-[1800px] w-full table-fixed border-collapse text-sm">
+          <table className="min-w-[2080px] w-full table-fixed border-collapse text-sm">
             <thead>
               <tr className="text-left text-xs text-muted">
                 <th className="sticky top-0 z-10 border-b border-r border-[var(--card-border)] bg-[var(--card)] px-2 py-2 text-center" style={{ width: '42px', minWidth: '42px' }}><input type="checkbox" checked={selected.length > 0 && selected.length === filtered.length} onChange={(e) => setSelected(e.target.checked ? filtered.map((a) => a.id) : [])} /></th>
@@ -213,6 +215,9 @@ function TrackerPage() {
                   <td className="border-b border-r border-[var(--card-border)] p-2 break-words">{a.roleTitle}</td>
                   <td className="border-b border-r border-[var(--card-border)] p-2">
                     <textarea rows={1} value={a.jobDescription} onChange={(e) => void save({ ...a, jobDescription: e.target.value })} className="h-8 min-h-[32px] w-full resize-y rounded-lg bg-field px-2 py-1 text-xs" />
+                  </td>
+                  <td className="border-b border-r border-[var(--card-border)] p-2">
+                    <textarea rows={1} aria-label={`Cover letter for ${a.company}`} value={a.coverLetter} onChange={(e) => void save({ ...a, coverLetter: e.target.value })} className="h-8 min-h-[32px] w-full resize-y rounded-lg bg-field px-2 py-1 text-xs" />
                   </td>
                   <td className="border-b border-r border-[var(--card-border)] p-2">
                     <select value={a.status} onChange={(e) => { const next = e.target.value as Application['status']; void save({ ...a, status: next, appliedDate: next === 'Applied' && !a.appliedDate ? nowIso().slice(0, 10) : a.appliedDate }); }} className="h-8 rounded-lg bg-field px-2 text-xs">

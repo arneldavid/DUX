@@ -285,7 +285,8 @@ export async function airtableSaveAll(
       { key: 'banned_phrases', value: JSON.stringify(input.profile.bannedPhrases), type: 'json' },
       { key: 'letter_defaults', value: JSON.stringify(input.settings.letterDefaults), type: 'json' },
       { key: 'autofill', value: JSON.stringify(input.settings.autofill), type: 'json' },
-      { key: 'models', value: JSON.stringify({ defaultModel: input.settings.defaultModel, effort: input.settings.effort }), type: 'json' },
+      // Model lists, parameters and prices only; API keys never leave this browser (spec section 10).
+      { key: 'models', value: JSON.stringify({ defaultModel: input.settings.defaultModel, ai: input.settings.ai }), type: 'json' },
     ];
     await upsertBatched(
       cfg,

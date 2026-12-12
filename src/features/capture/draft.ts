@@ -28,8 +28,8 @@ export const WriteDraftSchema = z.object({
     .object({
       tone: z.enum(['Professional', 'Warm', 'Confident', 'Concise']).default('Professional'),
       length: z.enum(['Short', 'Standard', 'Detailed']).default('Standard'),
-      model: z.string().default('claude-haiku-5-5'),
-      effort: z.enum(['low', 'medium', 'high']).default('low'),
+      /** "provider:modelId"; empty = the default model from Settings. Older drafts store a plain Claude ID. */
+      model: z.string().default(''),
       emphasis: z.string().default(''),
       maxChars: z.number().int().min(0).max(10000).default(800),
     })

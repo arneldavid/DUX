@@ -1,4 +1,33 @@
-﻿# Changelog
+# Changelog
+
+## 2026-12-12 - Multiple AI providers, better revisions, cover letter column
+
+### Added
+- **AI providers**: OpenAI, OpenRouter and LM Studio (local models) alongside Claude. Each has its own key (LM Studio needs none) and a **Test** button that checks the key or server without generating text.
+- **Your own model list**: add up to 3 models per provider in **Settings → AI providers**, with optional display name, max output tokens, temperature, effort/reasoning effort and prices. They appear grouped by provider in the Write tab's **Model** dropdown. Model IDs are no longer hard-coded.
+- **Default model** setting, used when a draft has no model or the chosen model was deleted.
+- Full tracker: editable **Cover letter** column after Job description. Side-panel tracker details: editable cover letter with **Copy**.
+- CSV export/import now includes the cover letter.
+- Streaming for every provider, with a stall timeout and a keep-alive so slow (local) models are not cut off.
+
+### Changed
+- **Revisions** now edit the current letter instead of regenerating from scratch. The prompt keeps everything you didn't ask to change and applies the request precisely; the greeting is kept (restored if the model drops it) and the sign-off is always re-added locally.
+- **Prompts** rewritten: clearer structure, honesty rules, untrusted-content rule, and an explicit "greeting + body only" contract. Model prefaces ("Here is…"), code fences, markdown bold and any closing the model writes are cleaned up locally.
+- The character limit now includes the greeting and sign-off, and letters are trimmed at a sentence end.
+- The **Include sign-off** switch updates the current letter immediately.
+- Effort moved from the Write tab to each model's settings (only providers that support it show it).
+- Cost estimate uses the prices you enter per model; OpenRouter's reported cost is used when available.
+- Clearer error messages: out of credits, model not found, unsupported parameter (with the provider's own reason), LM Studio not running.
+- First-run checklist now asks for "an AI provider (key + model)" instead of a Claude key.
+- Airtable Config `models` row now stores the model lists (never keys).
+
+### Fixed
+- Revision removed the greeting and sign-off.
+- Revision used regex clean-up that could leave broken sentences when removing the company or location.
+- CSV import broke rows when a field contained line breaks.
+
+### Removed
+- Hard-coded model list and the old Claude-only client (`services/claude.ts`).
 
 ## 2026-12-11 - Tracker polish + Job description sync
 

@@ -1,66 +1,78 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { AiRequest, AiResponse } from '../../services/ai';
+import type { ModelOption } from '../../shared/models';
+import type { Profile } from '../../storage/schema';
 import { WriteDraftSchema } from '../capture/draft';
-import { generateLetter } from './service';
+import { generateLetter, reviseLetter, type ModelRun } from './service';
 
-const claude = {
-  send: async () => ({
-    content: [{ type: 'text', text: 'Dear Hiring Manager, I am excited about this role at Acme because your platform work matches my experience leading frontend and API projects. I recently shipped customer-facing improvements, collaborated across teams, and improved reliability with tests and monitoring. I would welcome the chance to contribute that same practical approach to your team. Thank you for your time and consideration.' }],
-    usage: { input_tokens: 1200, output_tokens: 300 },
-  }),
+const profile: Profile = {
+  resumeText: 'Built products', aboutMeText: '', fullName: 'Jane Doe', signOff: 'Kind regards', phone: '', email: 'jane@x.com', address: '',
+  targetRoles: [], dealBreakers: [], styleSamples: [], bannedPhrases: [],
 };
+const model: ModelOption = {
+  ref: 'openrouter:acme/model',
+  provider: 'openrouter',
+  name: 'acme/model',
+  config: { id: 'acme/model', label: '', maxTokens: null, temperature: 0.4, effort: 'low', inputPrice: 1, outputPrice: 5 },
+};
+const BODY = 'I am excited about the Developer role at Acme because your platform work matches my experience leading frontend and API projects. I shipped customer-facing improvements and improved reliability with tests.\n\nI would welcome the chance to contribute to your team.';
+const reply = (text: string, extra: Partial<AiResponse> = {}): AiResponse => ({ text, usage: { inputTokens: 1000, outputTokens: 200 }, finishReason: 'stop', ...extra });
+const runWith = (...replies: AiResponse[]) => {
+  const complete = vi.fn<(c: unknown, r: AiRequest) => Promise<AiResponse>>();
+  for (const r of replies) complete.mockResolvedValueOnce(r);
+  const run: ModelRun = { ai: { complete }, conn: { provider: 'openrouter', apiKey: 'k' }, model };
+  return { run, complete };
+};
+const options = { tone: 'Professional' as const, length: 'Standard' as const, model: model.ref, emphasis: '', maxChars: 2000 };
+const draft = WriteDraftSchema.parse({ jobForm: { roleTitle: 'Developer', company: 'Acme' }, recruiterForm: { name: 'Sam Lee' } });
 
 describe('letter service', () => {
-  it('returns text with usage and estimated cost', async () => {
-    const draft = WriteDraftSchema.parse({ jobForm: { roleTitle: 'Developer', company: 'Acme' } });
-    const profile = {
-      resumeText: 'Built products', aboutMeText: '', fullName: 'Jane Doe', signOff: 'Kind regards', phone: '', email: 'jane@x.com', address: '',
-      targetRoles: [], dealBreakers: [], styleSamples: [], bannedPhrases: [],
-    };
-    const res = await generateLetter(claude as never, 'sk', profile, draft, {
-      tone: 'Professional',
-      length: 'Standard',
-      model: 'claude-haiku-5-5',
-      effort: 'low',
-      emphasis: '',
-    });
-    expect(res.text).toContain('Dear Hiring Manager');
-    expect(res.text).toContain('jane@x.com');
-    expect(res.usage.inputTokens).toBe(1200);
-    expect(res.usage.estimatedCostUsd).toBeGreaterThan(0);
+  it('generates with the model settings, adds the local signature and estimates cost', async () => {
+    const { run, complete } = runWith(reply(`Dear Sam Lee,\n\n${BODY}\n\nBest regards,\nJane`));
+    const res = await generateLetter(run, profile, draft, options);
+    const req = complete.mock.calls[0]![1];
+    expect(req).toMatchObject({ model: 'acme/model', temperature: 0.4, effort: 'low' });
+    expect(res.text.startsWith('Dear Sam Lee,')).toBe(true);
+    expect(res.text.endsWith('Kind regards\nJane Doe\njane@x.com')).toBe(true);
+    expect(res.text).not.toContain('Best regards');
+    expect(res.model).toBe('openrouter:acme/model');
+    expect(res.usage.estimatedCostUsd).toBeCloseTo(0.002);
   });
 
-  it('retries when first output is signoff-only', async () => {
-    let calls = 0;
-    const retryClaude = {
-      send: async () => {
-        calls += 1;
-        if (calls === 1) {
-          return {
-            content: [{ type: 'text', text: 'Kind regards,\nJane' }],
-            usage: { input_tokens: 100, output_tokens: 8 },
-          };
-        }
-        return {
-          content: [{ type: 'text', text: 'Dear Hiring Team, I am excited to apply for the Developer role at Acme. I have delivered customer-facing features, worked closely with design and QA, and improved reliability with tests and observability. I would welcome the chance to contribute the same practical execution and ownership to your team. Thank you for your time and consideration.' }],
-          usage: { input_tokens: 110, output_tokens: 120 },
-        };
-      },
-    };
+  it('prefers the provider-reported cost when available', async () => {
+    const { run } = runWith(reply(`Dear Sam Lee,\n\n${BODY}`, { usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.0123 } }));
+    expect((await generateLetter(run, profile, draft, options)).usage.estimatedCostUsd).toBe(0.0123);
+  });
 
-    const draft = WriteDraftSchema.parse({ jobForm: { roleTitle: 'Developer', company: 'Acme' } });
-    const profile = {
-      resumeText: 'Built products', aboutMeText: '', fullName: 'Jane Doe', signOff: 'Kind regards', phone: '', email: 'jane@x.com', address: '',
-      targetRoles: [], dealBreakers: [], styleSamples: [], bannedPhrases: [],
-    };
+  it('retries once when the first output is only a sign-off', async () => {
+    const { run, complete } = runWith(reply('Kind regards,\nJane'), reply(`Dear Hiring Team,\n\n${BODY}`));
+    const res = await generateLetter(run, profile, draft, options);
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(res.text).toContain('platform work');
+    expect(res.usage.inputTokens).toBe(2000);
+  });
 
-    const res = await generateLetter(retryClaude as never, 'sk', profile, draft, {
-      tone: 'Professional',
-      length: 'Standard',
-      model: 'claude-haiku-5-5',
-      effort: 'low',
-      emphasis: '',
-    });
-    expect(calls).toBe(2);
-    expect(res.text).toContain('Dear Hiring Team');
+  it('explains a token-limit cut-off instead of returning a broken letter', async () => {
+    const { run } = runWith(reply('', { finishReason: 'length' }));
+    await expect(generateLetter(run, profile, draft, options)).rejects.toThrow(/Max output tokens/);
+  });
+
+  it('revision edits the current letter and keeps greeting and sign-off even if the model drops them', async () => {
+    const current = `Dear Sam Lee,\n\n${BODY}\n\nKind regards\nJane Doe\njane@x.com`;
+    const revised = BODY.replace('at Acme ', '');
+    const { run, complete } = runWith(reply(revised));
+    const res = await reviseLetter(run, profile, draft, options, current, "Don't mention the company name");
+    const sent = complete.mock.calls[0]![1];
+    expect(sent.messages[0]!.content).toContain('<revision_request>\nDon\'t mention the company name\n</revision_request>');
+    expect(sent.messages[0]!.content).not.toMatch(/<current_letter>[\s\S]*Kind regards[\s\S]*<\/current_letter>/);
+    expect(res.text.startsWith('Dear Sam Lee,\n\n')).toBe(true);
+    expect(res.text).toContain('Developer role because');
+    expect(res.text.endsWith('Kind regards\nJane Doe\njane@x.com')).toBe(true);
+  });
+
+  it('revision respects the sign-off switch', async () => {
+    const { run } = runWith(reply(`Dear Sam Lee,\n\n${BODY}`));
+    const res = await reviseLetter(run, profile, { ...draft, includeSignOff: false }, options, `Dear Sam Lee,\n\n${BODY}`, 'Shorter');
+    expect(res.text).not.toContain('Kind regards');
   });
 });

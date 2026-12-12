@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Copy, Crosshair, RefreshCw, RotateCcw, Sparkles, UserRound } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
@@ -6,52 +6,16 @@ import { requestSiteAccess } from '../siteAccess';
 import { captureHint } from '../../../features/capture/pageInfo';
 import { WriteDraftSchema, type WriteDraft } from '../../../features/capture/draft';
 import type { CaptureKind } from '../../../features/capture/types';
-import { MODELS } from '../../../shared/constants';
+import { STORAGE_KEYS } from '../../../shared/constants';
+import { listModelOptions, resolveModel } from '../../../shared/models';
+import { PROVIDERS, PROVIDER_INFO } from '../../../shared/providers';
+import type { Settings } from '../../../storage/schema';
 import { Button, Card, Toggle, useToast } from '../../../ui/components';
 import type { PageInfo } from '../usePageInfo';
 import { FieldRow, TextPreview, Warnings } from './CapturePreview';
 
 const WORK_OPTIONS = ['', 'Remote', 'Hybrid', 'On-site'] as const;
 const EMPTY: WriteDraft = WriteDraftSchema.parse({});
-
-function escRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function enforceRevisionInstruction(text: string, instruction: string, draft: WriteDraft): string {
-  const note = instruction.toLowerCase().replace(/[’']/g, "'");
-  let out = text;
-
-  const dropCompany = /(do not|don't|dont|without|remove|omit)\s+.*(company|company name|employer)/.test(note);
-  const dropLocation = /(do not|don't|dont|without|remove|omit)\s+.*(location|city|country|region)/.test(note);
-
-  if (dropCompany && draft.jobForm.company.trim()) {
-    const company = draft.jobForm.company.trim();
-    out = out
-      .replace(new RegExp(`\\b${escRegExp(company)}\\b`, 'gi'), '')
-      .replace(new RegExp(`\\bat\\s+${escRegExp(company)}\\b`, 'gi'), '')
-      .replace(new RegExp(`\\bfor\\s+${escRegExp(company)}\\b`, 'gi'), '')
-      .replace(/\s{2,}/g, ' ');
-  }
-  if (dropLocation && draft.jobForm.location.trim()) {
-    const location = draft.jobForm.location.trim();
-    out = out.replace(new RegExp(`\\b${escRegExp(location)}\\b`, 'gi'), '');
-    for (const token of location.split(',').map((t) => t.trim()).filter((t) => t.length >= 3)) {
-      out = out.replace(new RegExp(`\\b${escRegExp(token)}\\b`, 'gi'), '');
-    }
-    out = out
-      .replace(/\(\s*[,;:-]?\s*\)/g, '')
-      .replace(/\bin\s*[,;:-]?\s*(?=[).,]|$)/gi, '')
-      .replace(/\s{2,}/g, ' ');
-  }
-
-  return out
-    .replace(/\s+,/g, ',')
-    .replace(/\s+\./g, '.')
-    .replace(/[ ]{2,}/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
 
 export function WriteTab({ page }: { page: PageInfo | null }) {
   const toast = useToast();
@@ -63,7 +27,19 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const [error, setError] = useState<{ message: string; needsAccess: boolean; kind: CaptureKind } | null>(null);
   const [revisionInstruction, setRevisionInstruction] = useState('');
   const [displayLetter, setDisplayLetter] = useState('');
+  const [settings, setSettings] = useState<Settings | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // Model list comes from Settings; refresh it when the user edits models there.
+  useEffect(() => {
+    const load = () => void send('settings.get').then(setSettings).catch(() => {});
+    load();
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && STORAGE_KEYS.settings in changes) load();
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, []);
 
   useEffect(() => {
     void send('draft.get').then((d) => {
@@ -182,7 +158,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           letterText: res.text,
           shortMessage: '',
           letterUsage: res.usage,
-          letterVersions: [...draft.letterVersions, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, action: 'generate' } }],
+          letterVersions: [...draft.letterVersions, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, model: res.model, action: 'generate' } }],
         });
       });
     } catch (e) {
@@ -192,40 +168,45 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     }
   }
 
-  async function refine(action: string) {
-    if (!(displayLetter || draft.letterText).trim()) {
+  async function revise(instruction: string) {
+    const current = (displayLetter || draft.letterText).trim();
+    if (!current) {
       toast('Generate a letter first.', 'error');
       return;
     }
     setLetterBusy('refine');
     try {
-      const mergedInstruction = [draft.letterOptions.emphasis, action].filter(Boolean).join('\n');
-      const regenerated = await send('letter.generate', {
-        draft: {
-          ...draft,
-          letterOptions: {
-            ...draft.letterOptions,
-            emphasis: mergedInstruction,
-          },
-        },
-        options: {
-          ...draft.letterOptions,
-          emphasis: mergedInstruction,
-        },
-      });
-      const cleaned = enforceRevisionInstruction(regenerated.text, action, draft);
-      streamIn(cleaned, () => {
+      const res = await send('letter.revise', { draft, options: draft.letterOptions, currentLetter: current, instruction });
+      streamIn(res.text, () => {
         update({
           ...draft,
-          letterText: cleaned,
-          letterUsage: regenerated.usage,
-          letterVersions: [...draft.letterVersions, { text: cleaned, model: regenerated.model, createdAt: regenerated.createdAt, settings: { ...draft.letterOptions, action } }],
+          letterText: res.text,
+          shortMessage: '',
+          letterUsage: res.usage,
+          letterVersions: [...draft.letterVersions, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, model: res.model, action: 'revise', instruction } }],
         });
       });
+      setRevisionInstruction('');
     } catch (e) {
       toast(toDuxError(e).message, 'error');
     } finally {
       setLetterBusy(null);
+    }
+  }
+
+  /** The sign-off switch updates the current letter right away (DUX adds the signature locally, no AI call). */
+  async function toggleSignOff(includeSignOff: boolean) {
+    const current = displayLetter || draft.letterText;
+    if (!current.trim()) {
+      update({ ...draft, includeSignOff });
+      return;
+    }
+    try {
+      const { text } = await send('letter.applySignOff', { letterText: current, includeSignOff });
+      setDisplayLetter(text);
+      update({ ...draft, includeSignOff, letterText: text });
+    } catch (e) {
+      toast(toDuxError(e).message, 'error');
     }
   }
 
@@ -279,6 +260,8 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const jobHint = page ? captureHint(page.pageType, 'job') : 'Checking this page…';
   const recHint = page ? captureHint(page.pageType, 'recruiter') : 'Checking this page…';
   const { job, recruiter, jobForm, recruiterForm } = draft;
+  const modelOptions = settings ? listModelOptions(settings.ai).filter((o) => o.config.id.trim()) : [];
+  const selectedModel = settings ? resolveModel(settings.ai, draft.letterOptions.model, settings.defaultModel) : undefined;
   const onCompanySite = !!(page?.url && draft.jobForm.companyWebsite && sameCompanySite(page.url, draft.jobForm.companyWebsite));
   if (!loaded) return <div className="mt-4 h-24 animate-pulse rounded-2xl bg-neutral" aria-label="Loading" />;
 
@@ -436,28 +419,26 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             <label htmlFor="model" className="mb-1 block text-xs font-medium text-muted">Model</label>
             <select
               id="model"
-              value={draft.letterOptions.model}
+              value={selectedModel?.ref ?? ''}
               onChange={(e) => update({ ...draft, letterOptions: { ...draft.letterOptions, model: e.target.value } })}
               className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+              disabled={!modelOptions.length}
             >
-              <option value={MODELS.haiku}>{MODELS.haiku}</option>
-              <option value={MODELS.sonnet}>{MODELS.sonnet}</option>
+              {!modelOptions.length && <option value="">{settings ? 'No models yet' : 'Loading…'}</option>}
+              {PROVIDERS.map((p) => {
+                const list = modelOptions.filter((o) => o.provider === p);
+                return list.length ? (
+                  <optgroup key={p} label={PROVIDER_INFO[p].label}>
+                    {list.map((o) => <option key={o.ref} value={o.ref}>{o.name}</option>)}
+                  </optgroup>
+                ) : null;
+              })}
             </select>
           </div>
         </div>
-        <div className="mt-3">
-          <label htmlFor="effort" className="mb-1 block text-xs font-medium text-muted">Effort</label>
-          <select
-            id="effort"
-            value={draft.letterOptions.effort}
-            onChange={(e) => update({ ...draft, letterOptions: { ...draft.letterOptions, effort: e.target.value as WriteDraft['letterOptions']['effort'] } })}
-            className="h-10 w-full rounded-xl bg-field px-3 text-sm"
-          >
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-        </div>
+        {settings && !modelOptions.length && (
+          <p className="mt-2 text-xs text-danger">Add a model in Settings → AI providers to generate letters.</p>
+        )}
         <div className="mt-3">
           <label htmlFor="emphasis" className="mb-1 block text-xs font-medium text-muted">Additional instructions (optional)</label>
           <textarea
@@ -486,7 +467,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           <p className="mt-1 text-xs text-muted">DUX keeps the letter close to this count and never above it.</p>
         </div>
         <div className="mt-3">
-          <Button onClick={generateLetter} disabled={letterBusy !== null} icon={<Sparkles size={18} />}>
+          <Button onClick={generateLetter} disabled={letterBusy !== null || !selectedModel} icon={<Sparkles size={18} />}>
             {letterBusy === 'generate' ? 'Generating…' : draft.letterText ? 'Regenerate cover letter' : 'Generate cover letter'}
           </Button>
         </div>
@@ -514,7 +495,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             <span>Include sign-off</span>
             <Toggle
               checked={draft.includeSignOff}
-              onChange={(v) => update({ ...draft, includeSignOff: v })}
+              onChange={(v) => void toggleSignOff(v)}
               label="Include sign-off"
             />
           </div>
@@ -528,18 +509,16 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
               value={revisionInstruction}
               onChange={(e) => setRevisionInstruction(e.target.value)}
               className="w-full rounded-xl bg-field px-3 py-2 text-sm"
-              placeholder="Example: Rewrite this in a warmer tone and make paragraph 2 more specific."
+              placeholder="Example: Make paragraph 2 more specific and don't mention the location."
             />
             <div className="flex justify-center">
               <Button
                 variant="secondary"
                 onClick={() => {
                   const text = revisionInstruction.trim();
-                  if (!text) return;
-                  void refine(text);
-                  setRevisionInstruction('');
+                  if (text) void revise(text);
                 }}
-                disabled={letterBusy !== null || !displayLetter.trim() || !revisionInstruction.trim()}
+                disabled={letterBusy !== null || !displayLetter.trim() || !revisionInstruction.trim() || !selectedModel}
               >
                 {letterBusy === 'refine' ? 'Applying…' : 'Apply revision'}
               </Button>

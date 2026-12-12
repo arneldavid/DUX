@@ -20,8 +20,8 @@ This document is the single source of truth for building the extension. The AI b
 2. **No modification of pages** except the small snippet popup on sites where the user has enabled it, and inserting text into a field the user chose.
 3. **Honest letters.** Claude must only use facts from the user’s resume and profile. It must never invent employers, titles, dates, skills, numbers or certifications. If the job asks for something the user does not have, the letter should focus on related strengths instead of claiming it.
 4. **Manual sending.** The extension produces text; the user copies and sends it.
-5. **Your own storage.** Data is stored in the user’s own Airtable base when connected, with a local cache in the browser; without Airtable it stays entirely in browser storage. Data goes only to the Claude API for a request and to the user’s own Airtable base.
-6. **Secrets stay local.** The Claude API key and Airtable token are stored only in `chrome.storage.local`, never hard-coded, never logged, never sent anywhere except their own API.
+5. **Your own storage.** Data is stored in the user’s own Airtable base when connected, with a local cache in the browser; without Airtable it stays entirely in browser storage. Data goes only to the AI provider the user picked for a request (Claude, OpenAI, OpenRouter, or a local LM Studio server) and to the user’s own Airtable base.
+6. **Secrets stay local.** AI provider keys and the Airtable token are stored only in `chrome.storage.local`, never hard-coded, never logged, never sent anywhere except their own API.
 
 ## 4. Tech stack and architecture
 
@@ -47,7 +47,7 @@ This document is the single source of truth for building the extension. The AI b
 - **Repository layer:** `ApplicationRepository`, `SnippetRepository`, `ProfileRepository`, `SettingsRepository`. Each is an interface with a local implementation. Airtable sync is a separate `SyncService` that works on top of the local repository, so the app works fully offline and without Airtable.
 - **Site adapters:** small modules that know how to extract data from a specific site (LinkedIn job page, LinkedIn profile, generic page). They are registered in one list, so new sites (Indeed, Glassdoor, company career pages) can be added later without touching other code.
 
-**Permissions (manifest):** `sidePanel`, `storage`, `unlimitedStorage`, `activeTab`, `scripting`, `contextMenus`. Host permissions: `https://api.anthropic.com/*` and `https://api.airtable.com/*`. Autofill needs access to other websites, so request it as an optional host permission only when the user turns autofill on, rather than at install.
+**Permissions (manifest):** `sidePanel`, `storage`, `unlimitedStorage`, `activeTab`, `scripting`, `contextMenus`. Host permissions: `https://api.anthropic.com/*`, `https://api.openai.com/*`, `https://openrouter.ai/*` and `https://api.airtable.com/*`. The local LM Studio server (`http://localhost/*`) is requested as an optional host permission when the user tests that connection. Autofill needs access to other websites, so request it as an optional host permission only when the user turns autofill on, rather than at install.
 
 ## 5. Project structure
 
@@ -174,19 +174,19 @@ A button that does not apply is disabled, never hidden or silently ignored, and 
 
 **Claude API call (from the background only):** `POST https://api.anthropic.com/v1/messages` with headers `x-api-key`, `anthropic-version: 2023-06-01`, `content-type: application/json` and `anthropic-dangerous-direct-browser-access: true` (required for calls from a browser extension). Use streaming so the letter appears word by word. Check the docs for current model IDs, effort settings and streaming event format.
 
-**Models:** default `claude-haiku-5-5` (cheapest). The user can switch to `claude-sonnet-5-5` in settings or per letter for important applications. Default effort: low or medium.
+**Providers and models:** besides Claude, DUX supports OpenAI, OpenRouter and LM Studio (local models), all through the OpenAI-compatible Chat Completions API. Model IDs are not hard-coded: in Settings → AI providers the user adds up to 3 models per provider, each with optional max output tokens, temperature, effort (where supported) and prices; optional parameters are only sent when set. The Write tab's model dropdown lists them grouped by provider, and a default model is chosen in Settings. Installs start with `claude-haiku-5-5` and `claude-sonnet-5-5` as editable entries.
 
 **Prompt structure:**
 
 - **System prompt:** the writing instructions (role, honesty rules from section 3, structure, tone, length, formatting rules) followed by the user’s profile (resume and about-me text) inside clearly labelled XML-style tags such as `<resume>` and `<about_me>`.
 - **User message:** the job description, recruiter info and company summary in their own labelled tags, plus the options chosen for this letter (tone, length, focus points, anything to mention or avoid).
-- **Output rule:** return only the letter text, ready to paste, with greeting and sign-off. No commentary before or after.
+- **Output rule:** return only the greeting and the body, ready to paste. No commentary before or after, and no sign-off: DUX adds the user’s sign-off block locally, so it is never lost or duplicated.
 
 **Letter instructions to include in the system prompt (editable by the user in Settings):** address the recruiter by name if known, otherwise a neutral greeting; open with a specific reason for interest in this company, using the company summary; connect two or three of the job’s key requirements to real evidence from the resume; keep it within the chosen length (Short about 150 words, Standard about 250, Detailed about 350); no clichés such as “I am writing to express my interest”; match the job post’s language and level of formality; end with a confident, simple call to action.
 
 **Company research (optional step):** a separate, cheap request that uses Anthropic’s server-side **web fetch tool** to read the company’s public website (homepage, About, Careers). Limit it with `max_uses` (default 3) and only allow the company’s own domain. Claude returns a short structured summary (what the company does, products, values, recent news, anything relevant to the role). The summary is saved on the Application so it is never fetched twice. Check the docs for the current web fetch tool version string and response block types. Never use web fetch on LinkedIn URLs: they are behind a login and are covered by rule 1.
 
-**Refinement actions** on a generated letter: Regenerate, Shorter, More formal, Warmer, and a free-text box “Tell Claude what to change.” Each refinement sends the current letter plus the instruction and saves a new entry in `letterVersions`.
+**Refinement actions** on a generated letter: Regenerate and a free-text revision request (“Tell DUX what to change”). Each revision sends the current letter plus the instruction, changes only what was asked, keeps the greeting and re-adds the local sign-off, and saves a new entry in `letterVersions`.
 
 **Extra output (button):** Short message version, a 300-character note suitable for a LinkedIn message or email intro.
 
@@ -212,7 +212,7 @@ DUX uses the same context as the letter for the current application (job, compan
 
 **Side panel Tracker tab (narrow view):** a search box, status filter chips, and a list of compact cards (company, role, status tag, applied date, follow-up indicator). Clicking a card opens a detail view with all fields editable inline, the letter with a Copy button, the activity log, and quick actions: change status, set follow-up date, open job page, open company site, copy contact email.
 
-**Full-page Tracker (wide view):** a real table with sortable, resizable columns (Company, Role, Status, Applied, Follow-up, Source, Contact email, Website, Tags), inline status dropdowns and note editing, bulk select for status change or delete, filters (status, date range, source, tag), and Export CSV and Import CSV buttons.
+**Full-page Tracker (wide view):** a real table with sortable, resizable columns (Company, Role, Job description, Cover letter, Status, Applied, Follow-up, Source, Contact email, Website, Tags), inline status dropdowns and note editing, bulk select for status change or delete, filters (status, date range, source, tag), and Export CSV and Import CSV buttons.
 
 **Dashboard header** (top of Tracker tab): this week’s applications vs goal as a progress bar, counts per status, a small line chart of applications per day (like the Analytics card in the reference image), and response rate by source (the share of applications from each source that reached Interview or Offer).
 
@@ -234,7 +234,7 @@ Airtable is the storage and backup for applications, snippets, profile, prompts 
 
 Config rows hold resume\_text, about\_me\_text, system\_prompt, letter\_template, refine\_prompt, research\_prompt, extraction\_prompt, page\_rules, selectors, models, prices, letter\_defaults, style\_samples, banned\_phrases and autofill. Editing any of them in Airtable changes the extension’s behaviour after the next sync.
 
-**Never stored in Airtable:** the Claude API key and the Airtable token. They stay in this browser’s local storage only, are excluded from exports, and are entered once per browser (Chrome and Brave each need their own entry).
+**Never stored in Airtable:** AI provider keys and the Airtable token. They stay in this browser’s local storage only, are excluded from exports, and are entered once per browser (Chrome and Brave each need their own entry).
 
 **API:** Airtable REST API at `https://api.airtable.com/v0/{baseId}/{tableName}` with an `Authorization: Bearer` header carrying the token. Use list (with pagination via offset), create and update (PATCH) calls, batching up to 10 records per request. Respect the rate limit of 5 requests per second per base: queue requests and retry with backoff on HTTP 429.
 
@@ -274,11 +274,11 @@ Settings is the control centre: anything that may need fixing or tuning is chang
 
 | Section | Contains | Stored in |
 | --- | --- | --- |
-| Connections | Claude API key and Airtable token (masked, show/hide, Test buttons), Airtable Base ID and table names, Airtable API call counter | This browser only |
+| Connections | AI provider keys (Claude, OpenAI, OpenRouter, optional LM Studio token) and Airtable token (masked, show/hide, Test buttons), LM Studio server address, Airtable Base ID and table names, Airtable API call counter | This browser only |
 | My profile | Resume as plain text, about-me text, full name, sign-off, contact details (kept out of prompts), style samples, phrases to never use | Airtable Config |
 | Prompts | System prompt, letter template, refine, research and extraction prompts, each with its variable list, Preview prompt and Reset to default | Airtable Config |
 | Page rules and selectors | Per adapter: on/off, URL rules, CSS selectors per field (fallbacks one per line), Test on current page, Reset to default | Airtable Config |
-| Models and cost | Model ID list (add new IDs without code changes), default model, effort, price per model | Airtable Config |
+| Models and cost | Up to 3 model IDs per provider (added without code changes), each with optional max tokens, temperature, effort and prices; default model | Airtable Config |
 | Letter defaults | Tone, length, language | Airtable Config |
 | Autofill | Mode, allowed and blocked sites | Airtable Config |
 | Appearance | Theme, compact mode | This browser only |

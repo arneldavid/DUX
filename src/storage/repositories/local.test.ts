@@ -4,9 +4,9 @@ import { localApplications, localProfile, localSecrets, localSettings, localSnip
 import { ApplicationSchema, SnippetSchema } from '../schema';
 
 describe('local repositories', () => {
-  it('settings default to Haiku and block linkedin.com for autofill', async () => {
+  it('settings default to Claude Haiku and block linkedin.com for autofill', async () => {
     const s = await localSettings(memoryKv()).get();
-    expect(s.defaultModel).toBe('claude-haiku-5-5');
+    expect(s.defaultModel).toBe('anthropic:claude-haiku-5-5');
     expect(s.autofill.blockedSites).toContain('linkedin.com');
   });
 
@@ -26,8 +26,8 @@ describe('local repositories', () => {
 
   it('secrets live under their own key, not in settings', async () => {
     const kv = memoryKv();
-    await localSecrets(kv).update({ claudeApiKey: 'sk-test' });
-    expect(JSON.stringify(await localSettings(kv).get())).not.toContain('sk-test');
+    await localSecrets(kv).update({ claudeApiKey: 'sk-test', openaiApiKey: 'sk-oa', openrouterApiKey: 'sk-or' });
+    expect(JSON.stringify(await localSettings(kv).get())).not.toMatch(/sk-(test|oa|or)/);
     expect(JSON.stringify(await localProfile(kv).get())).not.toContain('sk-test');
   });
 

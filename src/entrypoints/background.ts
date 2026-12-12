@@ -1,5 +1,9 @@
 ﻿import { z } from 'zod';
-import { ClaudeService } from '../services/claude';
+import { AiService, type AiConnection } from '../services/ai';
+import { resolveModel } from '../shared/models';
+import { PROVIDER_INFO, PROVIDER_SECRET_KEY, hostPermissionPattern, normalizeBaseUrl, type ProviderId } from '../shared/providers';
+import type { ModelRun } from '../features/letters/service';
+import { withLocalSignature } from '../features/letters/prompt';
 import { listen, type Handlers } from '../messaging/router';
 import { chromeKv } from '../storage/kv';
 import { localApplications, localProfile, localSecrets, localSettings, localSnippets } from '../storage/repositories/local';
@@ -8,12 +12,12 @@ import { readVersioned, writeVersioned } from '../storage/versioned';
 import { WriteDraftSchema } from '../features/capture/draft';
 import { DuxError } from '../shared/errors';
 import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../features/capture/service';
-import { generateLetter, refineLetter, shortMessage } from '../features/letters/service';
+import { generateLetter, reviseLetter, shortMessage } from '../features/letters/service';
 import { normalizeCompanyOrigin, researchCompany, sameCompanySite, summarizeCompanyText } from '../features/research/service';
 import { applyStatus, dashboard, dueFollowUps, fromCsv, makeApplicationFromDraft, toCsv } from '../features/tracker/service';
 import { canAutofillUrl, materializeStarterSnippets, reorderSnippets, sortSnippets } from '../features/snippets/service';
 import { airtableReloadAll, airtableSaveAll, airtableTestConnection } from '../services/airtable';
-import { SNIPPET_CATEGORIES, type Application, type Settings, type Snippet } from '../storage/schema';
+import { AiSettingsSchema, SNIPPET_CATEGORIES, type Application, type Settings, type Snippet } from '../storage/schema';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
 export default defineBackground(() => {
@@ -22,7 +26,46 @@ export default defineBackground(() => {
   const secrets = localSecrets(chromeKv);
   const applications = localApplications(chromeKv);
   const snippets = localSnippets(chromeKv);
-  const claude = new ClaudeService();
+  const ai = new AiService();
+
+  /** Builds the connection for a provider: its key from secrets, and for LM Studio the server address. */
+  const connectionFor = async (provider: ProviderId, baseUrlOverride?: string): Promise<AiConnection> => {
+    const info = PROVIDER_INFO[provider];
+    const apiKey = (await secrets.get())[PROVIDER_SECRET_KEY[provider]].trim();
+    if (info.requiresKey && !apiKey) throw new DuxError('no_api_key', `Add your ${info.keyLabel} in Settings → AI providers first.`);
+    if (provider !== 'lmstudio') return { provider, apiKey };
+    const baseUrl = normalizeBaseUrl(baseUrlOverride ?? (await settings.get()).ai.lmstudio.baseUrl);
+    const pattern = hostPermissionPattern(baseUrl);
+    if (!baseUrl || !pattern) throw new DuxError('bad_request', 'The LM Studio server address is not valid. Fix it in Settings → AI providers.');
+    // Without host access the browser blocks the call (LM Studio doesn't send CORS headers by default).
+    if (!(await chrome.permissions.contains({ origins: [pattern] }))) {
+      throw new DuxError('no_access', 'DUX needs permission to reach LM Studio. Open Settings → AI providers → LM Studio and press Test connection.');
+    }
+    return { provider, apiKey, baseUrl };
+  };
+
+  /**
+   * Chrome stops an idle service worker after 30 s; calling an extension API resets that timer
+   * (https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle).
+   * Slow models, especially local ones, can take longer, so AI calls ping while they run.
+   */
+  const withKeepAlive = async <T>(work: () => Promise<T>): Promise<T> => {
+    const timer = setInterval(() => void chrome.runtime.getPlatformInfo().catch(() => {}), 20_000);
+    try {
+      return await work();
+    } finally {
+      clearInterval(timer);
+    }
+  };
+
+  /** Resolves the model the user picked (or the default) and its connection. */
+  const modelRun = async (requested: string): Promise<ModelRun> => {
+    const cfg = await settings.get();
+    const model = resolveModel(cfg.ai, requested, cfg.defaultModel);
+    if (!model) throw new DuxError('no_model', 'Add a model in Settings → AI providers first.');
+    return { ai, conn: await connectionFor(model.provider), model };
+  };
+
   const hasSidePanel = typeof chrome.sidePanel?.open === 'function';
   const SNIPPET_MENU_ROOT = 'dux-snippets-root';
   const SNIPPET_MENU_PREFIX = 'dux-snippet:';
@@ -140,14 +183,16 @@ export default defineBackground(() => {
     },
     'secrets.status': async () => {
       const s = await secrets.get();
-      return { claudeApiKey: !!s.claudeApiKey, airtableToken: !!s.airtableToken };
+      return {
+        claudeApiKey: !!s.claudeApiKey,
+        openaiApiKey: !!s.openaiApiKey,
+        openrouterApiKey: !!s.openrouterApiKey,
+        lmstudioApiKey: !!s.lmstudioApiKey,
+        airtableToken: !!s.airtableToken,
+      };
     },
-    'secrets.set': (p) => secrets.update(p),
-    'claude.testKey': async (p) => {
-      const key = p?.apiKey?.trim() || (await secrets.get()).claudeApiKey;
-      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
-      await claude.testKey(key);
-    },
+    'secrets.set': (p) => secrets.update(Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v ?? '').trim()]))),
+    'ai.testProvider': async ({ provider, baseUrl }) => ai.test(await connectionFor(provider, baseUrl)),
     'tab.active': async () => {
       const { url, domain, pageType } = await activeTabInfo();
       return { url, domain, pageType, companyWebsite: guessCompanyWebsite(url) };
@@ -155,29 +200,19 @@ export default defineBackground(() => {
     'capture.run': ({ kind }) => captureActiveTab(kind),
     'draft.get': () => readVersioned(chromeKv, STORAGE_KEYS.writeDraft, WriteDraftSchema, WriteDraftSchema.parse({})),
     'draft.save': async (d) => void (await writeVersioned(chromeKv, STORAGE_KEYS.writeDraft, WriteDraftSchema, d)),
-    'letter.generate': async ({ draft, options }) => {
-      const key = (await secrets.get()).claudeApiKey;
-      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
-      return generateLetter(claude, key, await profile.get(), draft, options);
-    },
-    'letter.refine': async ({ currentLetter, instruction, options, includeSignOff }) => {
-      const key = (await secrets.get()).claudeApiKey;
-      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
-      return refineLetter(claude, key, await profile.get(), currentLetter, instruction, options, includeSignOff ?? true);
-    },
-    'letter.shortMessage': async ({ letterText, model }) => {
-      const key = (await secrets.get()).claudeApiKey;
-      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
-      return shortMessage(claude, key, await profile.get(), letterText, model);
-    },
-    'research.company': async ({ website, company, roleTitle, model, maxUses }) => {
-      const key = (await secrets.get()).claudeApiKey;
-      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
-      return researchCompany(claude, key, { website, company, roleTitle, model, maxUses });
-    },
+    'letter.generate': async ({ draft, options }) =>
+      withKeepAlive(async () => generateLetter(await modelRun(options.model), await profile.get(), draft, options)),
+    'letter.revise': async ({ draft, options, currentLetter, instruction }) =>
+      withKeepAlive(async () => reviseLetter(await modelRun(options.model), await profile.get(), draft, options, currentLetter, instruction)),
+    'letter.shortMessage': async ({ letterText, model }) =>
+      withKeepAlive(async () => shortMessage(await modelRun(model), await profile.get(), letterText)),
+    'letter.applySignOff': async ({ letterText, includeSignOff }) => ({
+      text: withLocalSignature(letterText, await profile.get(), includeSignOff),
+    }),
+    'research.company': async ({ website, company, roleTitle, model, maxUses }) =>
+      withKeepAlive(async () => researchCompany(await modelRun(model), { website, company, roleTitle, maxUses })),
     'research.activePage': async ({ website, company, roleTitle, model, maxChars }) => {
-      const key = (await secrets.get()).claudeApiKey;
-      if (!key) throw new DuxError('no_api_key', 'Add your Claude API key in Settings first.');
+      const run = await modelRun(model);
       const origin = normalizeCompanyOrigin(website);
       if (!origin) throw new DuxError('bad_request', 'Add a valid company website first.');
       const tab = await activeTabInfo();
@@ -185,13 +220,12 @@ export default defineBackground(() => {
         throw new DuxError('bad_request', 'Open the company website page you want to summarize, then try again.');
       }
       const captured = await captureActiveTab('job', maxChars ?? 12000);
-      return summarizeCompanyText(claude, key, {
+      return withKeepAlive(() => summarizeCompanyText(run, {
         company,
         roleTitle,
-        model,
         pageUrl: captured.url,
         pageText: captured.mainText,
-      });
+      }));
     },
     'tracker.list': () => applications.list(),
     'tracker.save': async (app) => {
@@ -511,11 +545,13 @@ export default defineBackground(() => {
       await profile.save(profilePatch);
 
       const autofill = (() => { try { return JSON.parse(String(configByKey.get('autofill')?.fields.Value ?? '{}')) as Settings['autofill']; } catch { return undefined; } })();
-      const modelCfg = (() => { try { return JSON.parse(String(configByKey.get('models')?.fields.Value ?? '{}')) as { defaultModel?: string; effort?: Settings['effort'] }; } catch { return {}; } })();
+      const modelCfg = (() => { try { return JSON.parse(String(configByKey.get('models')?.fields.Value ?? '{}')) as { defaultModel?: string; ai?: unknown }; } catch { return {}; } })();
+      // Older rows have no "ai" block; an invalid one is ignored so the local model lists stay intact.
+      const aiParsed = AiSettingsSchema.safeParse(modelCfg.ai);
       const letterDefaults = (() => { try { return JSON.parse(String(configByKey.get('letter_defaults')?.fields.Value ?? '{}')) as Settings['letterDefaults']; } catch { return undefined; } })();
       await settings.update({
         defaultModel: modelCfg.defaultModel ?? cfg.defaultModel,
-        effort: modelCfg.effort ?? cfg.effort,
+        ai: modelCfg.ai && aiParsed.success ? aiParsed.data : cfg.ai,
         letterDefaults: letterDefaults ?? cfg.letterDefaults,
         autofill: autofill ?? cfg.autofill,
       });

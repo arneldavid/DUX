@@ -1,9 +1,9 @@
-﻿# DUX
+# DUX
 
 A personal Chrome and Brave extension that helps you apply for jobs faster and better:
 
 - **Capture** a job post with one click, with optional recruiter/company enrichment (available now).
-- **Write** honest, tailored cover letters with Claude (available now).
+- **Write** honest, tailored cover letters with the AI of your choice: Claude, OpenAI, OpenRouter, or a local model in LM Studio.
 - **Track** every application in one place, locally and optionally in your own Airtable base (milestones 5 and 7).
 - **Snippets**: saved text you can copy or insert into web forms (available now).
 
@@ -15,7 +15,9 @@ The full product spec is in [SPEC.md](SPEC.md). Design choices that differ from 
 
 - Chrome or Brave (any recent version)
 - [Node.js](https://nodejs.org) 20 or newer
-- Your own Claude API key. Create one used only for DUX and set a monthly spend limit in the Claude Console.
+- At least one AI provider:
+  - an API key from Claude (Anthropic), OpenAI or OpenRouter. Create a key used only for DUX and set a spend limit on it; or
+  - [LM Studio](https://lmstudio.ai) on your computer (free, runs models locally, no key needed).
 - Optional (later milestones): a free Airtable account
 
 ## Install (load unpacked)
@@ -40,9 +42,39 @@ If your browser has no side panel support, DUX opens the same app as a toolbar p
 
 ## First run
 
-Open **Settings**, paste your Claude API key and press **Save and test**. The key is stored only in this browser (`chrome.storage.local`) and is only ever read by the background worker.
+Open **Settings → AI providers**, open a provider, paste its key, press **Save key** and then **Test key**. Add the models you want (see below) and press **Save changes**. Keys are stored only in this browser (`chrome.storage.local`) and are only ever read by the background worker.
 
-DUX now shows a small first-run checklist at the top of the side panel until the key setup, resume text, and first snippets are done.
+DUX shows a small first-run checklist at the top of the side panel until an AI provider, resume text, and first snippets are set up.
+
+## AI providers and models
+
+DUX does not hard-code model names, because providers change them often. You add the models yourself, up to **3 per provider**, and pick one from the **Model** dropdown in the Write tab.
+
+| Provider | Key | Model ID example | Where to find model IDs |
+| --- | --- | --- | --- |
+| Claude (Anthropic) | `sk-ant-…` from platform.claude.com | `claude-haiku-5-5` | Claude docs → Models overview |
+| OpenAI | `sk-…` from platform.openai.com | `gpt-5.4-mini` | OpenAI docs → Models |
+| OpenRouter | `sk-or-…` from openrouter.ai/keys | `anthropic/claude-sonnet-5.5` | openrouter.ai/models (copy the ID under the name) |
+| LM Studio (local) | none (optional token if you turned on authentication) | `qwen/qwen3-8b` | LM Studio → My Models / Developer tab |
+
+Each model has optional settings under **Name and parameters**. Leave a field empty to use the model's own default:
+
+- **Display name**: what the Write-tab dropdown shows.
+- **Max output tokens**: the most the model may write. Reasoning models spend tokens on "thinking" first, so if you see an "ran out of output tokens" message, raise this.
+- **Temperature**: lower = more predictable, higher = more varied (Claude 0–1, others 0–2). Some reasoning models reject it; clear it if you get an error.
+- **Effort / Reasoning effort**: how hard the model thinks (Claude, OpenAI and OpenRouter only). Lower is cheaper and faster.
+- **Input / Output $ per 1M tokens**: used for the cost estimate under the letter. OpenRouter reports the real cost itself.
+
+The **Default model** at the top of the card is used when a draft has no model chosen (and as a fallback if you delete the chosen model). Existing installs keep the two Claude models they had.
+
+### LM Studio (local models)
+
+1. Install LM Studio and download a model.
+2. In LM Studio open the **Developer** tab and start the server (Status: Running). The default address is `http://localhost:1234`.
+3. In DUX open **Settings → AI providers → LM Studio (local)**, check the server address, and press **Test connection**. The browser asks once for permission to reach `localhost`; accept it.
+4. Add the model identifier exactly as LM Studio shows it, then **Save changes**.
+
+Local models can be slower and less precise at following rules than cloud models; pick a model with at least 7–8B parameters for decent letters. Nothing is sent to the internet when you use LM Studio.
 
 ## Using capture (milestone 2)
 
@@ -63,14 +95,16 @@ Good to know:
 
 1. In **Settings → My profile**, paste your resume and about-me text, then save.
 2. In **Write**, capture a job post first.
-3. In card 3 (**Generate letter**), choose length/model, add optional instructions, then click **Generate cover letter**.
-4. Default max-character target is **800** (change it if needed).
+3. In card 4 (**Generate letter**), choose length and model, add optional instructions, then click **Generate cover letter**.
+4. Default max-character target is **800** (change it if needed). The limit includes the greeting and sign-off.
 5. In card 5 (**Result**), edit as needed, then copy.
-6. Use **Revision request** for follow-up rewrites (for example tone changes or paragraph edits).
+6. Use **Revision request** to change the current letter, for example "make paragraph 2 more specific" or "don't mention the location". The revision edits the letter you have instead of writing a new one, keeps everything you didn't ask to change, and always keeps the greeting and your sign-off.
+7. **Include sign-off** adds or removes your sign-off block (sign-off, name, email, phone from My profile) right away, without calling the AI.
 
 Notes:
-- Contact details are removed from resume text before it is sent to Claude, then added back to the letter locally in the signature block.
-- The cost line is an estimate from token usage and local model prices.
+- Contact details are removed from resume text before it is sent to the AI, then added back to the letter locally in the signature block.
+- The AI writes only the greeting and body; DUX always adds the sign-off itself, so it is never lost or duplicated.
+- The cost line is an estimate from token usage and the prices you entered for the model (OpenRouter's own cost when available; local models are free).
 
 ## Company research (milestone 4)
 
@@ -91,15 +125,15 @@ Notes:
 - Search box + status chips.
 - Dashboard snapshot: weekly applied vs goal, status counts, follow-ups due.
 - Compact list cards.
-- Detail editor with inline fields, status change, follow-up date, notes, copy contact email, open job/company links.
+- Detail editor with inline fields (including the cover letter with a Copy button), status change, follow-up date, notes, copy contact email, open job/company links.
 
 ### Full-page tracker
 - Open from side panel (**Open full tracker**).
-- Table columns for company, role, job description, status, applied, follow-up, source, contact email, website, tags, notes.
-- Clear grid borders, resizable columns, and minimum editor heights for long fields (job description and notes).
+- Table columns for company, role, job description, cover letter, status, applied, follow-up, source, contact email, website, tags, notes.
+- Clear grid borders, resizable columns, and minimum editor heights for long fields (job description, cover letter and notes).
 - Filters (status, source, tag, applied date range).
 - Bulk actions: mark selected Applied, delete selected.
-- Export CSV / Import CSV.
+- Export CSV / Import CSV (includes the cover letter; multi-line text is kept intact).
 
 ### Write-tab integration
 - Card 5 now has **Save to tracker** to create/update application records from your captured job + generated letter.
@@ -126,6 +160,7 @@ Notes:
 4. Use **Save changes** (bottom of Settings) to persist profile/settings and sync when Airtable is enabled.
 5. Airtable card shows unsaved count and monthly API calls.
 6. AI and Airtable setup panels are collapsible to keep Settings uncluttered.
+7. Your model lists and their settings are saved in the Config table's `models` row. API keys are never sent to Airtable.
 
 Required Applications fields include **Job description** so this detail is stored and can be reloaded later.
 
@@ -149,19 +184,19 @@ src/
   entrypoints/   background.ts (service worker), sidepanel/ (React app), capture.ts (injected on click)
   features/      capture/ (adapters, cleaning, page detection, config), more to come
   messaging/     one typed message bus: types.ts, client.ts (UI), router.ts (background)
-  services/      http.ts (timeout + retry), claude.ts (Claude client)
+  services/      http.ts (timeout + retry), sse.ts (streaming), ai/ (Claude + OpenAI-compatible clients), airtable.ts
   storage/       schema.ts (Zod), migrations.ts, repositories/ (interfaces + local)
   ui/            tokens.css (design tokens), components/
-  shared/        constants.ts, errors.ts, utils.ts
+  shared/        constants.ts, providers.ts (provider facts), models.ts (model references), errors.ts, utils.ts
 ```
 
 - The UI never calls `fetch` or `chrome.storage`. It sends typed messages to the background.
-- Only the background worker talks to Claude and reads secrets.
+- Only the background worker talks to AI providers and reads secrets.
 - All stored data is validated with Zod and wrapped in a versioned envelope so migrations are safe.
 
 ## Privacy
 
-Your data stays in your own browser (and, later, your own Airtable base). Page text, resume and letters go only to the Claude API, and only when you start a request. No analytics, no tracking, no third-party scripts.
+Your data stays in your own browser (and, later, your own Airtable base). Page text, resume and letters go only to the AI provider you picked (or stay on your computer with LM Studio), and only when you start a request. No analytics, no tracking, no third-party scripts.
 
 ## LinkedIn caution
 

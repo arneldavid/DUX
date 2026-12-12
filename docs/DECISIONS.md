@@ -1,4 +1,4 @@
-﻿# Decisions
+# Decisions
 
 Choices that differ from, or add to, SPEC.md, with the reason.
 
@@ -77,3 +77,18 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 5. **Popup visibility is user-filtered.** Category and snippet-level inclusion are controlled from the Snippets tab and stored in autofill settings.
 6. **Order save is explicit for snippet arrangement.** Reordering in the Snippets tab can be staged locally and then committed with the unified Save action, which also attempts Airtable sync.
 7. **Unified snippets save action.** Snippets tab now uses one Save action for order plus popup/category visibility settings to reduce fragmented controls.
+
+## 2026-12-12 - Multiple AI providers
+
+1. **OpenAI, OpenRouter and LM Studio besides Claude.** Requested by the user. Spec sections 3, 4, 8 and 16 name only Claude; the same rules now apply to every provider: calls run only in the background worker, keys stay in `chrome.storage.local` (never in Airtable or exports), and data goes only to the provider the user picked. SPEC.md was updated.
+2. **No new dependencies.** OpenAI, OpenRouter and LM Studio all speak the OpenAI Chat Completions format, so one small `fetch`-based client covers them; Claude keeps its own client. Request shapes per provider, from the docs: OpenAI uses `max_completion_tokens` (`max_tokens` is deprecated and rejected by reasoning models) and `reasoning_effort` (https://developers.openai.com/api/reference/resources/chat); OpenRouter uses `max_tokens` and `reasoning.effort` and reports `usage.cost` (https://openrouter.ai/docs/api_reference/parameters); LM Studio accepts `temperature`/`max_tokens` and has no effort setting (https://lmstudio.ai/docs/developer/openai-compat/chat-completions); Claude uses `output_config.effort` and temperature 0–1 (https://platform.claude.com/docs/en/build-with-claude/effort).
+3. **User-entered models, max 3 per provider.** Model IDs change too often to hard-code (spec section 12 already asks for "add new IDs without code changes"). Every parameter is optional and is only sent when set, because models differ in what they accept. Models are referenced as `provider:modelId`; older plain IDs (for example `claude-haiku-5-5` in saved drafts) are read as Claude models, and new installs and existing ones get the two Claude models as editable starter entries.
+4. **No schema version bump.** The new settings and secrets fields have defaults, so data saved by the previous version still parses unchanged. The old global `effort` setting is ignored (effort is now per model).
+5. **Streaming for every provider.** A slow or local model can take longer than Chrome's 30-second fetch rule for service workers, so responses stream (bytes keep arriving), a 90-second stall timeout stops hung requests, and a light keep-alive runs while an AI call is in progress. Source: https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle. AI calls don't retry network errors or timeouts, so a slow request can't multiply the wait.
+6. **New host permissions** for `api.openai.com` and `openrouter.ai`. LM Studio uses the existing optional `http://*/*` permission and asks for `http://localhost/*` (all ports) only when the user presses **Test connection**; without it Chrome would block the call because LM Studio doesn't send CORS headers by default.
+7. **Key tests don't generate text.** Claude, OpenAI and LM Studio list models (`GET /models`); OpenRouter's model list is public, so its test uses `GET /key`. Found model IDs are offered as suggestions in the model field.
+8. **Revision edits the current letter.** Before, a revision regenerated the whole letter from the job and then ran regex clean-up, which ignored most requests and lost the greeting and sign-off. Now the model receives the current letter and the request in separate tags, with instructions to change only what was asked. The model writes only greeting + body for both generate and revise; DUX removes any closing it writes anyway and adds the user's sign-off locally (spec section 8 already keeps contact details local), so the sign-off can't be lost or duplicated.
+9. **Max characters includes the signature block.** The prompt gets the character budget left after the sign-off, and the final letter is trimmed at a sentence end so it never stops mid-word.
+10. **Reasoning text from local models is removed.** Some open models print `<think>…</think>` before the answer; DUX strips it.
+11. **Cover letter in the tracker table and CSV.** Requested by the user; mirrors the Job description column. CSV import now follows RFC 4180 so multi-line letters round-trip.
+

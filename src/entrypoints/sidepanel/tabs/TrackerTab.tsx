@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, FileDown, FileUp, Trash2 } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { nowIso } from '../../../shared/utils';
@@ -174,6 +174,11 @@ export function TrackerTab() {
             <input value={selected.roleTitle} onChange={(e) => setSelected({ ...selected, roleTitle: e.target.value })} className="h-10 rounded-xl bg-field px-3 text-sm" />
             <label className="text-xs text-muted">Job description</label>
             <textarea rows={4} value={selected.jobDescription} onChange={(e) => setSelected({ ...selected, jobDescription: e.target.value })} className="min-h-[96px] rounded-xl bg-field px-3 py-2 text-sm" />
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="detail-cover-letter" className="text-xs text-muted">Cover letter</label>
+              <Button className="h-8 px-3 text-xs" variant="ghost" disabled={!selected.coverLetter.trim()} onClick={() => void navigator.clipboard.writeText(selected.coverLetter).then(() => toast('Copied.'))}>Copy</Button>
+            </div>
+            <textarea id="detail-cover-letter" rows={6} value={selected.coverLetter} onChange={(e) => setSelected({ ...selected, coverLetter: e.target.value })} className="min-h-[120px] rounded-xl bg-field px-3 py-2 text-sm" />
             <label className="text-xs text-muted">Status</label>
             <select value={selected.status} onChange={(e) => void saveStatus(selected, e.target.value as Application['status'])} className="h-10 rounded-xl bg-field px-3 text-sm">{STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
             <label className="text-xs text-muted">Follow-up date</label>

@@ -1,4 +1,8 @@
-﻿import type { Profile, Snippet, Settings } from '../storage/schema';
+﻿import type { Profile, Secrets, Snippet, Settings } from '../storage/schema';
+import type { ProviderId } from '../shared/providers';
+
+/** Which secrets are saved (true/false only). */
+export type SecretsStatus = { [K in keyof Secrets]: boolean };
 import type { WriteDraft } from '../features/capture/draft';
 import type { CaptureKind, CaptureResult, PageType } from '../features/capture/types';
 import type { LetterOptions, LetterResult } from '../features/letters/types';
@@ -13,10 +17,13 @@ export interface MessageMap {
   'profile.get': { req: void; res: Profile };
   'profile.save': { req: Partial<Profile>; res: Profile };
   /** Which secrets exist. Values are never sent to the UI. */
-  'secrets.status': { req: void; res: { claudeApiKey: boolean; airtableToken: boolean } };
-  'secrets.set': { req: { claudeApiKey?: string; airtableToken?: string }; res: void };
-  /** Tests a typed key if given, otherwise the saved key. */
-  'claude.testKey': { req: { apiKey?: string } | void; res: void };
+  'secrets.status': { req: void; res: SecretsStatus };
+  'secrets.set': { req: Partial<Secrets>; res: void };
+  /**
+   * Checks a provider's saved key (or the LM Studio server) without generating text.
+   * Returns model IDs the provider reports, as hints for the user (empty when it has no useful list).
+   */
+  'ai.testProvider': { req: { provider: ProviderId; baseUrl?: string }; res: { models: string[] } };
   /** The tab the user is looking at (needs the tabs permission). */
   'tab.active': { req: void; res: { url: string; domain: string; pageType: PageType; companyWebsite: string } };
   /** Reads the active tab. Only sent when the user presses a capture button. */
@@ -24,8 +31,11 @@ export interface MessageMap {
   'draft.get': { req: void; res: WriteDraft };
   'draft.save': { req: WriteDraft; res: void };
   'letter.generate': { req: { draft: WriteDraft; options: LetterOptions }; res: LetterResult };
-  'letter.refine': { req: { currentLetter: string; instruction: string; options: LetterOptions; includeSignOff?: boolean }; res: LetterResult };
+  /** Edits the current letter according to the instruction (keeps greeting, re-adds the local sign-off). */
+  'letter.revise': { req: { draft: WriteDraft; options: LetterOptions; currentLetter: string; instruction: string }; res: LetterResult };
   'letter.shortMessage': { req: { letterText: string; model: string }; res: LetterResult };
+  /** Adds or removes the local signature block on a letter without calling a model. */
+  'letter.applySignOff': { req: { letterText: string; includeSignOff: boolean }; res: { text: string } };
   'research.company': { req: { website: string; company: string; roleTitle: string; model: string; maxUses?: number }; res: CompanyResearchResult };
   'research.activePage': { req: { website: string; company: string; roleTitle: string; model: string; maxChars?: number }; res: CompanyResearchResult };
   'tracker.list': { req: void; res: Application[] };
