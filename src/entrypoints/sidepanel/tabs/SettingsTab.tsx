@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Eye, EyeOff, KeyRound } from 'lucide-react';
+import { X } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
 import { STORAGE_KEYS } from '../../../shared/constants';
@@ -9,6 +9,8 @@ import { resolveModel } from '../../../shared/models';
 import type { Profile, Settings } from '../../../storage/schema';
 import { Button, Card, Input, IconButton, Tag, useToast } from '../../../ui/components';
 import { AiProvidersCard } from './AiProvidersCard';
+import { SecretField, type StatusLine } from './SecretField';
+import { credentialProblem, normalizeBaseId } from '../../../shared/credentials';
 
 type AiPart = Pick<Settings, 'ai' | 'defaultModel'>;
 const aiPart = (s: Settings): AiPart => ({ ai: s.ai, defaultModel: s.defaultModel });
@@ -33,12 +35,12 @@ export function SettingsTab({ settings, onSettings }: Props) {
   const [secretStatus, setSecretStatus] = useState<SecretsStatus | null>(null);
   const [savedAi, setSavedAi] = useState<AiPart | null>(null);
 
-  const [hasAirtableToken, setHasAirtableToken] = useState<boolean | null>(null);
-  const [airtableToken, setAirtableToken] = useState('');
-  const [showAirtableToken, setShowAirtableToken] = useState(false);
+  const [airtableTestBusy, setAirtableTestBusy] = useState(false);
+  const [airtableMessage, setAirtableMessage] = useState<StatusLine>(null);
+  const [airtableCheck, setAirtableCheck] = useState<{ ok: boolean; missing: string[] } | null>(null);
 
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [airtableTokenStatus, setAirtableTokenStatus] = useState<StatusLine>(null);
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [savedProfile, setSavedProfile] = useState<Profile | null>(null);
@@ -46,13 +48,7 @@ export function SettingsTab({ settings, onSettings }: Props) {
   const [airtableStatus, setAirtableStatus] = useState<{ enabled: boolean; connected: boolean; unsaved: number; callsThisMonth: number; month: string } | null>(null);
 
   useEffect(() => {
-    void send('secrets.status').then((s) => {
-      setSecretStatus(s);
-      setHasAirtableToken(s.airtableToken);
-    }).catch(() => {
-      setSecretStatus(null);
-      setHasAirtableToken(false);
-    });
+    void send('secrets.status').then(setSecretStatus).catch(() => setSecretStatus(null));
 
     void send('profile.get').then((p) => {
       setProfile(p);
@@ -99,41 +95,29 @@ export function SettingsTab({ settings, onSettings }: Props) {
   const localUnsaved = Number(profileDirty) + Number(airtableDirty) + Number(aiDirty);
   const totalUnsaved = (airtableStatus?.unsaved ?? 0) + localUnsaved;
 
-  const hasPendingChanges = profileDirty || airtableDirty || aiDirty || ((airtableStatus?.unsaved ?? 0) > 0);
+  const baseIdProblem = settings?.airtable.baseId.trim() ? credentialProblem('airtableBaseId', settings.airtable.baseId) : null;
 
-  async function saveAirtableTokenOnly() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const typed = airtableToken.trim();
-      if (!typed) throw new Error('Paste a token first.');
-      await send('secrets.set', { airtableToken: typed });
-      setHasAirtableToken(true);
-      setAirtableToken('');
-      setMessage({ ok: true, text: 'Airtable token saved.' });
-      setAirtableStatus(await send('airtable.status'));
-    } catch (e) {
-      setMessage({ ok: false, text: toDuxError(e).message });
-    } finally {
-      setBusy(false);
-    }
-  }
+  const hasPendingChanges = profileDirty || airtableDirty || aiDirty || ((airtableStatus?.unsaved ?? 0) > 0);
 
   async function testAirtableConnection() {
     if (!settings) return;
-    setBusy(true);
-    setMessage(null);
+    setAirtableTestBusy(true);
+    setAirtableMessage(null);
+    setAirtableCheck(null);
     try {
-      const check = await send('airtable.testConnection', { baseId: settings.airtable.baseId });
-      if (!check.ok) {
-        setMessage({ ok: false, text: `Airtable schema mismatch: ${check.missing.join('; ')}` });
-      } else {
-        setMessage({ ok: true, text: 'Airtable connection is valid.' });
-      }
+      const a = settings.airtable;
+      const check = await send('airtable.testConnection', {
+        baseId: a.baseId, applicationsTable: a.applicationsTable, snippetsTable: a.snippetsTable, configTable: a.configTable,
+      });
+      setAirtableCheck(check);
+      setAirtableMessage(check.ok
+        ? { ok: true, text: 'Connected. All tables and fields were found.' }
+        : { ok: false, text: 'Connected, but your base is missing some tables or fields (listed below). Names must match exactly.' });
+      setAirtableStatus(await send('airtable.status'));
     } catch (e) {
-      setMessage({ ok: false, text: toDuxError(e).message });
+      setAirtableMessage({ ok: false, text: toDuxError(e).message });
     } finally {
-      setBusy(false);
+      setAirtableTestBusy(false);
     }
   }
 
@@ -169,7 +153,7 @@ export function SettingsTab({ settings, onSettings }: Props) {
         setSavedAi(aiPart(nextSettings));
       }
       if (airtableDirty) {
-        nextSettings = await send('settings.update', { airtable: settings.airtable });
+        nextSettings = await send('settings.update', { airtable: { ...settings.airtable, baseId: normalizeBaseId(settings.airtable.baseId) } });
         onSettings(nextSettings);
         setSavedAirtable(nextSettings.airtable);
       }
@@ -219,72 +203,100 @@ export function SettingsTab({ settings, onSettings }: Props) {
         )}
 
         {settings && (
-          <details className="mt-3 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
+          <details className="mt-3 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2" open={!secretStatus?.airtableToken || !settings.airtable.baseId ? true : undefined}>
             <summary className="cursor-pointer text-xs font-medium text-muted">Airtable setup</summary>
-            <div className="mt-2">
-            <div className="mb-2 flex items-center gap-2">
-              <span className="text-xs font-medium text-muted">Airtable token</span>
-              {hasAirtableToken !== null && <Tag tone={hasAirtableToken ? 'success' : 'accent'}>{hasAirtableToken ? 'Saved' : 'Not set'}</Tag>}
-            </div>
-            <div className="flex items-end gap-2">
-              <Input
-                className="flex-1"
-                label="Paste Airtable token"
-                type={showAirtableToken ? 'text' : 'password'}
-                value={airtableToken}
-                onChange={(e) => setAirtableToken(e.target.value)}
-                placeholder={hasAirtableToken ? '•••••••• (saved)' : 'pat...'}
-                icon={<KeyRound size={18} strokeWidth={1.75} />}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <IconButton label={showAirtableToken ? 'Hide token' : 'Show token'} onClick={() => setShowAirtableToken((v) => !v)} className="mb-0.5">
-                {showAirtableToken ? <EyeOff size={18} strokeWidth={1.75} /> : <Eye size={18} strokeWidth={1.75} />}
-              </IconButton>
-            </div>
-            <div className="mt-2 flex gap-2">
-              <Button onClick={saveAirtableTokenOnly} disabled={busy || !airtableToken.trim()}>Save token</Button>
-            </div>
-
-            <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
-              <Input
-                label="Airtable Base ID"
-                value={settings.airtable.baseId}
-                onChange={(e) => onSettings({ ...settings, airtable: { ...settings.airtable, baseId: e.target.value } })}
-                placeholder="app..."
-              />
-              <Input
-                label="Applications table"
-                value={settings.airtable.applicationsTable}
-                onChange={(e) => onSettings({ ...settings, airtable: { ...settings.airtable, applicationsTable: e.target.value } })}
-              />
-              <Input
-                label="Snippets table"
-                value={settings.airtable.snippetsTable}
-                onChange={(e) => onSettings({ ...settings, airtable: { ...settings.airtable, snippetsTable: e.target.value } })}
-              />
-              <Input
-                label="Config table"
-                value={settings.airtable.configTable}
-                onChange={(e) => onSettings({ ...settings, airtable: { ...settings.airtable, configTable: e.target.value } })}
-              />
-            </div>
-            <div className="mt-2 flex items-center gap-2 text-xs">
-              <label className="inline-flex items-center gap-1">
-                <input
-                  type="checkbox"
-                  checked={settings.airtable.enabled}
-                  onChange={(e) => onSettings({ ...settings, airtable: { ...settings.airtable, enabled: e.target.checked } })}
+            <div className="mt-3 flex flex-col gap-4">
+              <section>
+                <p className="mb-1 text-xs font-semibold">Step 1 · Personal access token</p>
+                <p className="mb-2 text-xs text-muted">
+                  Create it at airtable.com/create/tokens with the scopes data.records:read, data.records:write and schema.bases:read, and give it access to your base. It starts with "pat".
+                </p>
+                <SecretField
+                  id="airtable-token"
+                  field="airtableToken"
+                  kind="airtableToken"
+                  label="Airtable token"
+                  placeholder="pat…"
+                  required
+                  secrets={secretStatus}
+                  onSecrets={(s) => { setSecretStatus(s); void send('airtable.status').then(setAirtableStatus).catch(() => {}); }}
+                  status={airtableTokenStatus}
+                  onStatus={setAirtableTokenStatus}
                 />
-                Enable Airtable sync
-              </label>
-            </div>
+              </section>
 
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button className="h-8 px-3 text-xs" variant="ghost" onClick={testAirtableConnection} disabled={busy || !settings.airtable.baseId.trim()}>
-                {busy ? 'Testing…' : 'Test connection'}
-              </Button>
-            </div>
+              <section>
+                <p className="mb-1 text-xs font-semibold">Step 2 · Base and tables</p>
+                <p className="mb-2 text-xs text-muted">
+                  The Base ID is in your base's web address: airtable.com/<b>appXXXXXXXXXXXXXX</b>/… You can paste the whole address.
+                </p>
+                <div className="flex flex-col gap-2">
+                  <div>
+                    <div className="flex items-end gap-2">
+                      <Input
+                        className="flex-1"
+                        label="Base ID"
+                        id="airtable-base-id"
+                        value={settings.airtable.baseId}
+                        onChange={(e) => { setAirtableCheck(null); setAirtableMessage(null); onSettings({ ...settings, airtable: { ...settings.airtable, baseId: e.target.value } }); }}
+                        onBlur={() => {
+                          const n = normalizeBaseId(settings.airtable.baseId);
+                          if (n !== settings.airtable.baseId) onSettings({ ...settings, airtable: { ...settings.airtable, baseId: n } });
+                        }}
+                        placeholder="app…"
+                        spellCheck={false}
+                        autoComplete="off"
+                        aria-invalid={!!baseIdProblem}
+                      />
+                      {settings.airtable.baseId && (
+                        <IconButton label="Clear Base ID" className="mb-0.5" onClick={() => { setAirtableCheck(null); setAirtableMessage(null); onSettings({ ...settings, airtable: { ...settings.airtable, baseId: '' } }); }}>
+                          <X size={16} strokeWidth={1.75} />
+                        </IconButton>
+                      )}
+                    </div>
+                    {baseIdProblem && <p className="mt-1 text-xs text-danger">{baseIdProblem}</p>}
+                  </div>
+                  <details>
+                    <summary className="cursor-pointer text-xs text-muted">Table names (only if you renamed them)</summary>
+                    <div className="mt-2 grid grid-cols-1 gap-2">
+                      <Input label="Applications table" value={settings.airtable.applicationsTable} onChange={(e) => onSettings({ ...settings, airtable: { ...settings.airtable, applicationsTable: e.target.value } })} />
+                      <Input label="Snippets table" value={settings.airtable.snippetsTable} onChange={(e) => onSettings({ ...settings, airtable: { ...settings.airtable, snippetsTable: e.target.value } })} />
+                      <Input label="Config table" value={settings.airtable.configTable} onChange={(e) => onSettings({ ...settings, airtable: { ...settings.airtable, configTable: e.target.value } })} />
+                    </div>
+                  </details>
+                </div>
+              </section>
+
+              <section>
+                <p className="mb-1 text-xs font-semibold">Step 3 · Test, then turn on sync</p>
+                <p className="mb-2 text-xs text-muted">Test uses the saved token and the Base ID shown above (no need to save first). It checks that every table and field exists.</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    className="h-8 px-3 text-xs"
+                    variant="secondary"
+                    onClick={() => void testAirtableConnection()}
+                    disabled={airtableTestBusy || !secretStatus?.airtableToken || !settings.airtable.baseId.trim() || !!baseIdProblem}
+                  >
+                    {airtableTestBusy ? 'Testing…' : 'Test connection'}
+                  </Button>
+                  {!secretStatus?.airtableToken && <span className="text-xs text-muted">Save a token first.</span>}
+                  {secretStatus?.airtableToken && !settings.airtable.baseId.trim() && <span className="text-xs text-muted">Add the Base ID first.</span>}
+                </div>
+                {airtableMessage && <p role="status" className={`mt-2 text-xs ${airtableMessage.ok ? 'text-success' : 'text-danger'}`}>{airtableMessage.text}</p>}
+                {airtableCheck && !airtableCheck.ok && (
+                  <ul className="mt-1 max-h-40 list-disc overflow-y-auto pl-5 text-xs text-danger">
+                    {airtableCheck.missing.map((m) => <li key={m}>{m}</li>)}
+                  </ul>
+                )}
+                <label className="mt-3 inline-flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={settings.airtable.enabled}
+                    onChange={(e) => onSettings({ ...settings, airtable: { ...settings.airtable, enabled: e.target.checked } })}
+                  />
+                  Enable Airtable sync (then press Save changes)
+                </label>
+              </section>
             </div>
           </details>
         )}
@@ -340,9 +352,6 @@ export function SettingsTab({ settings, onSettings }: Props) {
         {!hasPendingChanges && <p className="mt-1 text-xs text-muted">No pending changes.</p>}
       </div>
 
-      {message && (
-        <p role="status" className={`text-sm ${message.ok ? 'text-success' : 'text-danger'}`}>{message.text}</p>
-      )}
     </div>
   );
 }

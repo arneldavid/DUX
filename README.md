@@ -160,7 +160,7 @@ Notes:
 
 ## Airtable sync (milestone 7)
 
-1. In **Settings → Airtable connection**, save Airtable token, set Base ID and table names, then use **Test connection** (advanced).
+1. In **Settings → Airtable connection → Airtable setup**, follow the three steps: save your token (starts with `pat`), enter the Base ID (starts with `app`; you can paste the whole base address), then press **Test connection**. You can test before saving. If you paste something in the wrong field, DUX tells you; use **Remove** (click twice) to delete a saved token.
 2. DUX validates required tables/fields before sync.
 3. Use **Airtable Sync** to push unsaved local changes in batches.
 4. Use **Save changes** (bottom of Settings) to persist profile/settings and sync when Airtable is enabled.

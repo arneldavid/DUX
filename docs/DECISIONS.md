@@ -104,3 +104,9 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 1. **Original artwork.** The user's reference image is a watermarked stock icon, so DUX's icon is a new drawing of the same idea (open rounded frame, diagonal pencil, three sparkles) rather than a copy, using the design-token gradient (#6366F1 → #A855F7 → #EC4899).
 2. **No new dependencies.** The PNGs were rendered once from the SVG source and committed; WXT adds `public/icon/{size}.png` to the manifest automatically. The SVG source lives in `docs/assets/` so it isn't shipped in the extension.
 
+## 2026-12-12 - Keys and connection setup
+
+1. **Format checks on keys and IDs.** The user pasted an Airtable Base ID into the token field and couldn't remove it. Values are now checked by their documented prefixes before saving (Airtable tokens "pat", base IDs "app"; Claude "sk-ant-", OpenRouter "sk-or-", OpenAI "sk-"). LM Studio tokens have no documented prefix, so only obvious Airtable values are rejected there. The background repeats the check so nothing invalid is stored.
+2. **One shared key field.** Saving, replacing, removing (with a confirm click) and status messages work the same for every provider and for Airtable (`SecretField.tsx`). Saved values are still never sent back to the UI.
+3. **Test before save.** Airtable Test connection takes the Base ID and table names currently on screen, falling back to saved values, so the user isn't asked to save something that might be wrong. A pasted airtable.com URL is reduced to its "app…" ID.
+

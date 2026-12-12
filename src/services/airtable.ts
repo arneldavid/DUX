@@ -37,8 +37,15 @@ const chunksOf = <T,>(items: T[], size: number): T[][] => {
   return out;
 };
 
-function toError(res: Response, fallback: string): DuxError {
-  if (res.status === 401 || res.status === 403) return new DuxError('bad_request', 'Airtable token is invalid or missing required scopes.');
+/**
+ * Airtable status codes (https://airtable.com/developers/web/api/errors): 401 = token not accepted,
+ * 403 = token lacks a scope or access to this base, 404 = base or table not found.
+ */
+export function toError(res: Response, fallback: string): DuxError {
+  if (res.status === 401) return new DuxError('invalid_api_key', 'Airtable did not accept the token. Check that you pasted the token (starts with "pat"), not the Base ID.');
+  if (res.status === 403) {
+    return new DuxError('invalid_api_key', 'The token works but can\'t use this base. In airtable.com/create/tokens, give it the scopes data.records:read, data.records:write and schema.bases:read, and add this base under Access.');
+  }
   if (res.status === 404) return new DuxError('bad_request', fallback);
   if (res.status === 429) return new DuxError('rate_limited', 'Airtable rate limit reached. Try again in a moment.');
   return new DuxError('unknown', 'Airtable request failed.');
@@ -208,7 +215,7 @@ export async function airtableTestConnection(cfg: AirtableConfig, onCall: OnCall
     method: 'GET',
     headers: { authorization: `Bearer ${cfg.token}` },
   }, { maxRetries: 1, baseDelayMs: 900 });
-  if (!metaRes.ok) throw toError(metaRes, 'Airtable base was not found.');
+  if (!metaRes.ok) throw toError(metaRes, 'No Airtable base has this Base ID. Copy it from the base URL (the part starting with "app").');
   const meta = await metaRes.json() as { tables?: Array<{ name: string; fields: Array<{ name: string }> }> };
 
   const tables = new Map((meta.tables ?? []).map((t) => [t.name, new Set(t.fields.map((f) => f.name))]));

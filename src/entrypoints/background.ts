@@ -1,7 +1,8 @@
 ﻿import { z } from 'zod';
 import { AiService, type AiConnection } from '../services/ai';
 import { resolveModel } from '../shared/models';
-import { PROVIDER_INFO, PROVIDER_SECRET_KEY, hostPermissionPattern, normalizeBaseUrl, type ProviderId } from '../shared/providers';
+import { PROVIDERS, PROVIDER_INFO, PROVIDER_SECRET_KEY, hostPermissionPattern, normalizeBaseUrl, type ProviderId } from '../shared/providers';
+import { credentialProblem, normalizeBaseId } from '../shared/credentials';
 import type { ModelRun } from '../features/letters/service';
 import { withLocalSignature } from '../features/letters/prompt';
 import { listen, type Handlers } from '../messaging/router';
@@ -17,7 +18,7 @@ import { normalizeCompanyOrigin, researchCompany, sameCompanySite, summarizeComp
 import { applyStatus, dashboard, dueFollowUps, fromCsv, makeApplicationFromDraft, toCsv } from '../features/tracker/service';
 import { canAutofillUrl, materializeStarterSnippets, reorderSnippets, sortSnippets } from '../features/snippets/service';
 import { airtableReloadAll, airtableSaveAll, airtableTestConnection } from '../services/airtable';
-import { AiSettingsSchema, SNIPPET_CATEGORIES, type Application, type Settings, type Snippet } from '../storage/schema';
+import { AiSettingsSchema, SNIPPET_CATEGORIES, type Application, type Secrets, type Settings, type Snippet } from '../storage/schema';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
 export default defineBackground(() => {
@@ -191,7 +192,17 @@ export default defineBackground(() => {
         airtableToken: !!s.airtableToken,
       };
     },
-    'secrets.set': (p) => secrets.update(Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v ?? '').trim()]))),
+    'secrets.set': async (p) => {
+      const clean = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v ?? '').trim()])) as Partial<Secrets>;
+      // An empty value removes the secret. Anything else must look like the right kind of key.
+      for (const [field, value] of Object.entries(clean)) {
+        if (!value) continue;
+        const kind = field === 'airtableToken' ? 'airtableToken' : PROVIDERS.find((x) => PROVIDER_SECRET_KEY[x] === field);
+        const problem = kind ? credentialProblem(kind, value) : null;
+        if (problem) throw new DuxError('bad_request', problem);
+      }
+      await secrets.update(clean);
+    },
     'ai.testProvider': async ({ provider, baseUrl }) => ai.test(await connectionFor(provider, baseUrl)),
     'tab.active': async () => {
       const { url, domain, pageType } = await activeTabInfo();
@@ -407,18 +418,24 @@ export default defineBackground(() => {
       await markConfigDirty();
       return { enabled: saved.autofill.enabled };
     },
-    'airtable.testConnection': async ({ token, baseId }) => {
+    'airtable.testConnection': async ({ token, baseId, applicationsTable, snippetsTable, configTable }) => {
       const savedSecrets = await secrets.get();
       const cfg = await settings.get();
+      // Tests what's on screen (even before Save changes), falling back to what's saved.
       const finalToken = token?.trim() || savedSecrets.airtableToken;
-      const finalBaseId = baseId?.trim() || cfg.airtable.baseId;
-      if (!finalToken || !finalBaseId) throw new DuxError('bad_request', 'Add Airtable token and Base ID first.');
+      const finalBaseId = normalizeBaseId(baseId ?? cfg.airtable.baseId);
+      if (!finalToken) throw new DuxError('no_api_key', 'Save your Airtable token first.');
+      if (!finalBaseId) throw new DuxError('bad_request', 'Add the Base ID first.');
+      const tokenProblem = credentialProblem('airtableToken', finalToken);
+      if (tokenProblem) throw new DuxError('invalid_api_key', `Saved token: ${tokenProblem} Use Remove token, then paste the right one.`);
+      const baseProblem = credentialProblem('airtableBaseId', finalBaseId);
+      if (baseProblem) throw new DuxError('bad_request', `Base ID: ${baseProblem}`);
       return airtableTestConnection({
         token: finalToken,
         baseId: finalBaseId,
-        applicationsTable: cfg.airtable.applicationsTable,
-        snippetsTable: cfg.airtable.snippetsTable,
-        configTable: cfg.airtable.configTable,
+        applicationsTable: applicationsTable?.trim() || cfg.airtable.applicationsTable,
+        snippetsTable: snippetsTable?.trim() || cfg.airtable.snippetsTable,
+        configTable: configTable?.trim() || cfg.airtable.configTable,
       }, bumpAirtableCall);
     },
     'airtable.status': async () => {

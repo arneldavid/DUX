@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-12 - Clearer keys and connection setup
+
+### Added
+- Every saved key and token (Claude, OpenAI, OpenRouter, LM Studio, Airtable) has a **Remove** button (click twice to confirm) and a **Replace** option.
+- Format checks before saving: DUX catches common mix-ups, such as an Airtable Base ID pasted as the token (or the reverse), or a Claude key pasted in the OpenAI section, and says what goes where.
+- Airtable Base ID field accepts a full airtable.com address and keeps only the "app…" ID; it has a clear (×) button.
+
+### Changed
+- Airtable setup is now three steps (token → base and tables → test and enable), and opens automatically until the token and Base ID are set.
+- **Test connection** uses the Base ID and table names on screen, so you can test before saving. Results show right under the button, with any missing tables or fields as a list.
+- Airtable errors now say what's wrong: token not accepted (401), token missing scopes or base access (403), or Base ID not found (404).
+- Cloud AI keys are tested automatically right after saving.
+
 ## 2026-12-12 - Extension icon
 
 ### Added

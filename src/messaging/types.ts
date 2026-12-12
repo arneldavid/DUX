@@ -59,7 +59,11 @@ export interface MessageMap {
     res: { allowed: boolean; reason: string; popupEnabled: boolean; snippets: Array<{ id: string; label: string; icon: string; value: string; category: Snippet['category']; sensitive: boolean }> };
   };
   'snippets.popupToggle': { req: { enabled: boolean }; res: { enabled: boolean } };
-  'airtable.testConnection': { req: { token?: string; baseId?: string }; res: { ok: boolean; missing: string[] } };
+  /** Tests the saved token with the Base ID and table names on screen (saved values are used for anything left out). */
+  'airtable.testConnection': {
+    req: { token?: string; baseId?: string; applicationsTable?: string; snippetsTable?: string; configTable?: string };
+    res: { ok: boolean; missing: string[] };
+  };
   'airtable.status': { req: void; res: { enabled: boolean; connected: boolean; unsaved: number; callsThisMonth: number; month: string } };
   'airtable.saveAll': { req: void; res: { saved: number; callsThisMonth: number } };
   'airtable.reload': { req: { discardUnsaved?: boolean } | void; res: { loadedApplications: number; loadedSnippets: number; callsThisMonth: number } };

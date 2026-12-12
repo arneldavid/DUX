@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, EyeOff, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import type { SecretsStatus } from '../../../messaging/types';
 import { toDuxError } from '../../../shared/errors';
@@ -9,7 +9,8 @@ import {
   type ProviderId, type ReasoningEffort,
 } from '../../../shared/providers';
 import type { ModelConfig, Settings } from '../../../storage/schema';
-import { Button, Card, IconButton, Input, Tag, useToast } from '../../../ui/components';
+import { Button, Card, IconButton, Input, Tag } from '../../../ui/components';
+import { SecretField, type StatusLine } from './SecretField';
 
 interface Props {
   settings: Settings;
@@ -123,15 +124,12 @@ function ModelEditor({ provider, model, index, onChange, onRemove, suggestions }
 }
 
 function ProviderSection({ provider, settings, onChange, secrets, onSecrets }: Props & { provider: ProviderId }) {
-  const toast = useToast();
   const info = PROVIDER_INFO[provider];
   const secretKey = PROVIDER_SECRET_KEY[provider];
   const hasKey = !!secrets?.[secretKey];
   const models = settings.ai[provider].models;
-  const [key, setKey] = useState('');
-  const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useState<StatusLine>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
 
   const setModels = (next: ModelConfig[]) => onChange({ ...settings, ai: { ...settings.ai, [provider]: { ...settings.ai[provider], models: next } } });
@@ -140,28 +138,6 @@ function ProviderSection({ provider, settings, onChange, secrets, onSecrets }: P
   const tag = info.local
     ? { tone: (models.length ? 'success' : 'grey') as 'success' | 'grey', text: models.length ? `${models.length} model${models.length > 1 ? 's' : ''}` : 'Not set up' }
     : { tone: (hasKey ? 'success' : 'grey') as 'success' | 'grey', text: hasKey ? `Key saved · ${models.length} model${models.length === 1 ? '' : 's'}` : 'No key' };
-
-  async function saveKey() {
-    setBusy(true);
-    setStatus(null);
-    try {
-      await send('secrets.set', { [secretKey]: key.trim() });
-      onSecrets(await send('secrets.status'));
-      setKey('');
-      setStatus({ ok: true, text: 'Key saved. Press Test to check it.' });
-    } catch (e) {
-      setStatus({ ok: false, text: toDuxError(e).message });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeKey() {
-    await send('secrets.set', { [secretKey]: '' });
-    onSecrets(await send('secrets.status'));
-    setStatus(null);
-    toast(`${info.keyLabel} removed.`);
-  }
 
   async function test() {
     setStatus(null);
@@ -187,7 +163,7 @@ function ProviderSection({ provider, settings, onChange, secrets, onSecrets }: P
       const hint = found.length
         ? ` Found ${found.length} model${found.length === 1 ? '' : 's'}; they're suggested when you type a model ID.`
         : '';
-      setStatus({ ok: true, text: `${provider === 'lmstudio' ? 'LM Studio is reachable.' : 'Key works.'}${hint}` });
+      setStatus({ ok: true, text: `${provider === 'lmstudio' ? 'LM Studio is reachable.' : 'Saved, and the key works.'}${hint}` });
     } catch (e) {
       setStatus({ ok: false, text: toDuxError(e).message });
     } finally {
@@ -214,37 +190,28 @@ function ProviderSection({ provider, settings, onChange, secrets, onSecrets }: P
           />
         )}
 
-        <div>
-          <div className="mb-1 flex items-center gap-2">
-            <span className="text-xs font-medium text-muted">{info.keyLabel}</span>
-            {(info.requiresKey || hasKey) && <Tag tone={hasKey ? 'success' : 'accent'}>{hasKey ? 'Saved' : 'Not set'}</Tag>}
-          </div>
-          <div className="flex items-end gap-2">
-            <Input
-              className="flex-1"
-              label={`Paste ${info.keyLabel.replace(' (optional)', '')}`}
-              id={`key-${provider}`}
-              type={showKey ? 'text' : 'password'}
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              placeholder={hasKey ? '•••••••• (saved)' : info.keyPlaceholder}
-              icon={<KeyRound size={18} strokeWidth={1.75} />}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <IconButton label={showKey ? 'Hide key' : 'Show key'} onClick={() => setShowKey((v) => !v)} className="mb-0.5">
-              {showKey ? <EyeOff size={18} strokeWidth={1.75} /> : <Eye size={18} strokeWidth={1.75} />}
-            </IconButton>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button className="h-8 px-3 text-xs" onClick={() => void saveKey()} disabled={busy || !key.trim()}>Save key</Button>
+        <SecretField
+          id={`key-${provider}`}
+          field={secretKey}
+          kind={provider}
+          label={info.keyLabel}
+          placeholder={info.keyPlaceholder}
+          required={info.requiresKey}
+          secrets={secrets}
+          onSecrets={onSecrets}
+          status={status}
+          onStatus={setStatus}
+          // Cloud keys are checked right after saving. LM Studio needs a click for its permission prompt.
+          afterSave={provider === 'lmstudio' ? undefined : () => test()}
+          actions={(
             <Button className="h-8 px-3 text-xs" variant="ghost" onClick={() => void test()} disabled={busy || (info.requiresKey && !hasKey)}>
               {busy ? 'Testing…' : provider === 'lmstudio' ? 'Test connection' : 'Test key'}
             </Button>
-            {hasKey && <Button className="h-8 px-3 text-xs" variant="ghost" onClick={() => void removeKey()}>Remove key</Button>}
-          </div>
-          {status && <p role="status" className={`mt-2 text-xs ${status.ok ? 'text-success' : 'text-danger'}`}>{status.text}</p>}
-        </div>
+          )}
+        />
+        {!info.local && hasKey && (
+          <p className="-mt-1 text-xs text-muted">Typed the wrong thing? Press Remove (twice to confirm), then paste the right key.</p>
+        )}
 
         <div>
           <p className="mb-1 text-xs font-medium text-muted">Models (up to {MAX_MODELS_PER_PROVIDER})</p>
