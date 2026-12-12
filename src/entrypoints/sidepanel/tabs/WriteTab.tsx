@@ -15,7 +15,9 @@ import { findModel, listModelOptions, resolveModel } from '../../../shared/model
 import { PROVIDERS, PROVIDER_INFO } from '../../../shared/providers';
 import { APPLIED_VIA, type Application, type Settings } from '../../../storage/schema';
 import { ASK_MAX_CHARS, LETTER_MAX_CHARS, clampAskMaxChars, clampLetterMaxChars, wordsForChars } from '../../../features/letters/types';
-import { OVER_LIMIT_NOTICE, findNeedsPlaceholders, postAsksSeveralQuestions } from '../../../features/letters/service';
+import {
+  OVER_LIMIT_NOTICE, findNeedsPlaceholders, limitAdjustmentFor, postAsksSeveralQuestions, withAdjustedMaxChars,
+} from '../../../features/letters/service';
 import { Button, Card, CopyButton, IconButton, SectionLabel, SegmentedControl, Tag, Toggle, UrlField, openInNewTab, useToast } from '../../../ui/components';
 import type { PageInfo } from '../usePageInfo';
 import { FieldRow, SOURCE_LABEL, Warnings } from './CapturePreview';
@@ -149,6 +151,8 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   /** What the user is typing in Max characters; only checked and corrected when they leave the field. */
   const [maxCharsText, setMaxCharsText] = useState('');
   const [askMaxText, setAskMaxText] = useState('');
+  /** Shown under the letter after DUX raised Max characters for this letter. */
+  const [limitNotice, setLimitNotice] = useState<string | null>(null);
   const [busyStep, setBusyStep] = useState(0);
   const [notifyOnResult, setNotifyOnResult] = useState(true);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -211,10 +215,11 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     update(applyWritePreferences(draft, settings.writePreferences));
   }, [loaded, settings, draft]);
 
-  // Keep settings.writePreferences in sync with card 4 edits.
+  // Keep settings.writePreferences in sync with card 4 edits. Max characters is saved only in commitMaxChars, so a
+  // limit DUX raised automatically for one letter never becomes the saved default.
   useEffect(() => {
     if (!loaded || !settings) return;
-    const current = pickWritePreferences(draft);
+    const current = { ...pickWritePreferences(draft), maxChars: settings.writePreferences.maxChars };
     if (!lastWritePrefs.current) {
       lastWritePrefs.current = current;
       return;
@@ -230,7 +235,6 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     draft.letterOptions.length,
     draft.letterOptions.model,
     draft.letterOptions.emphasis,
-    draft.letterOptions.maxChars,
   ]);
 
   // Save edits shortly after they happen so nothing is lost if the panel closes.
@@ -337,13 +341,13 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     try {
       const res = await send('letter.generate', { draft, options: draft.letterOptions });
       streamIn(res.text, () => {
-        update({
+        update(adjustLimitFor({
           ...draft,
           letterText: res.text,
           shortMessage: '',
           letterUsage: res.usage,
           letterVersions: pushLetterVersion(draft, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, model: res.model, action: 'generate' } }),
-        });
+        }, res.text));
       });
     } catch (e) {
       toast(toDuxError(e).message, 'error');
@@ -362,13 +366,13 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     try {
       const res = await send('letter.revise', { draft, options: draft.letterOptions, currentLetter: current, instruction });
       streamIn(res.text, () => {
-        update({
+        update(adjustLimitFor({
           ...draft,
           letterText: res.text,
           shortMessage: '',
           letterUsage: res.usage,
           letterVersions: pushLetterVersion(draft, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, model: res.model, action: 'revise', instruction } }),
-        });
+        }, res.text));
       });
       setRevisionInstruction('');
     } catch (e) {
@@ -407,7 +411,23 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   function commitMaxChars() {
     const next = clampLetterMaxChars(maxCharsText);
     setMaxCharsText(String(next));
-    if (next !== draft.letterOptions.maxChars) update({ ...draft, letterOptions: { ...draft.letterOptions, maxChars: next } });
+    if (next !== draft.letterOptions.maxChars) {
+      setLimitNotice(null);
+      update({ ...draft, letterOptions: { ...draft.letterOptions, maxChars: next } });
+    }
+    if (settings && next !== settings.writePreferences.maxChars) {
+      void send('settings.update', { writePreferences: { ...pickWritePreferences(draft), maxChars: next } }).then(setSettings).catch(() => {});
+    }
+  }
+
+  /** The saved Max characters default (used when a new application starts). */
+  const defaultMaxChars = () => clampLetterMaxChars(settings?.writePreferences.maxChars);
+
+  /** Raises Max characters for this draft when a multi-question letter came back longer than the limit. */
+  function adjustLimitFor(next: WriteDraft, letterText: string): WriteDraft {
+    const adjustment = limitAdjustmentFor(letterText.length, clampLetterMaxChars(next.letterOptions.maxChars), jobDescriptionOf(next));
+    setLimitNotice(adjustment.kind === 'adjusted' ? adjustment.notice : null);
+    return withAdjustedMaxChars(next, adjustment);
   }
 
   function commitAskMax() {
@@ -629,7 +649,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const letterWords = displayLetter.trim() ? displayLetter.trim().split(/\s+/).length : 0;
   const overLimit = displayLetter.length > maxChars;
   const letterNeeds = findNeedsPlaceholders(displayLetter);
-  const showOverLimitNotice = overLimit && postAsksSeveralQuestions(jobDescription);
+  const showOverLimitNotice = !limitNotice && overLimit && postAsksSeveralQuestions(jobDescription);
   if (!loaded) return <div className="mt-4 h-24 animate-pulse rounded-2xl bg-neutral" aria-label="Loading" />;
 
   return (
@@ -656,9 +676,10 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
                   length: keep.length,
                   model: keep.model,
                   emphasis: keep.additionalInstructions,
-                  maxChars: keep.maxChars,
+                  maxChars: defaultMaxChars(),
                 },
               });
+              setLimitNotice(null);
               setError(null);
               toast('Started a new application.');
             }}
@@ -1006,8 +1027,9 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           )}
         </div>
 
-        {!generating && (showOverLimitNotice || letterNeeds.length > 0) && (
+        {!generating && (limitNotice || showOverLimitNotice || letterNeeds.length > 0) && (
           <div className="mt-2 flex flex-col gap-1" role="status">
+            {limitNotice && <p className="rounded-xl bg-field px-3 py-2 text-xs text-muted">{limitNotice}</p>}
             {showOverLimitNotice && (
               <p className="rounded-xl bg-field px-3 py-2 text-xs text-muted">{OVER_LIMIT_NOTICE}</p>
             )}

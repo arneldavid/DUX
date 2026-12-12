@@ -2,6 +2,12 @@
 
 Choices that differ from, or add to, SPEC.md, with the reason.
 
+## 2026-12-12 - Honest answers instead of placeholders; per-letter Max characters
+
+1. **No `[NEEDS: …]` placeholders.** A letter with gaps is not ready to send, so the AI now states a missing fact honestly and answers from the closest real experience. A one-pass rewrite (the same mechanism as banned phrases) is the safety net; the on-screen list of gaps is only the last fallback.
+2. **Auto-raised Max characters is per draft.** When a multi-question letter is longer than the limit, DUX sets the draft's limit to length + 10%, rounded up to 100, capped at 3,000. It does not regenerate on its own (that costs money and the user may like the letter). The saved default changes only when the user types a value; **New** restores it.
+3. **Saving the default moved from "any change" to "user typed it".** Previously every change to the draft's Max characters was copied to the saved preferences, which would have made the automatic raise permanent.
+
 ## 2026-12-12 - Letters address every instruction in the job post
 
 1. **Applicant instructions in `<job>` are requirements, not ignored text.** The block is still untrusted: only text that tries to change the model's role, reveal or override the rules is ignored.

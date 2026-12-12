@@ -4,7 +4,8 @@ import type { ModelOption } from '../../shared/models';
 import type { Profile } from '../../storage/schema';
 import { WriteDraftSchema } from '../capture/draft';
 import {
-  askQuestion, countApplicantQuestions, findNeedsPlaceholders, generateLetter, postAsksSeveralQuestions, reviseLetter, type ModelRun,
+  NEEDS_REWRITE_INSTRUCTION, OVER_LIMIT_NOTICE, askQuestion, countApplicantQuestions, findNeedsPlaceholders, generateLetter, limitAdjustmentFor,
+  postAsksSeveralQuestions, recommendedMaxChars, reviseLetter, withAdjustedMaxChars, type ModelRun,
 } from './service';
 
 const profile: Profile = {
@@ -159,5 +160,71 @@ describe('character limit with several questions', () => {
     const plain = WriteDraftSchema.parse({ ...draft, jobForm: { ...draft.jobForm, description: 'Build React apps. Why Acme?' } });
     const { run } = runWith(reply(`Dear Sam Lee,\n\n${longBody}`));
     expect((await generateLetter(run, profile, plain, short)).text.length).toBeLessThanOrEqual(500);
+  });
+});
+
+describe('[NEEDS:] safety net', () => {
+  const withGap = 'Dear Sam Lee,\n\nI am excited about the Developer role at Acme because your platform work matches my frontend and API projects. I improved reliability with tests.\n\nMy rate is [NEEDS: hourly rate].';
+  const honest = 'Dear Sam Lee,\n\nI am excited about the Developer role at Acme because your platform work matches my frontend and API projects. I improved reliability with tests.\n\nI am happy to discuss my rate.';
+
+  it('rewrites placeholders once with an honest-statement instruction', async () => {
+    const { run, complete } = runWith(reply(withGap), reply(honest));
+    const res = await generateLetter(run, profile, draft, options);
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(complete.mock.calls[1]![1].messages[0]!.content).toContain(`<revision_request>\n${NEEDS_REWRITE_INSTRUCTION}\n</revision_request>`);
+    expect(res.text).toContain('happy to discuss my rate');
+    expect(findNeedsPlaceholders(res.text)).toEqual([]);
+    expect(res.usage.inputTokens).toBe(2000);
+  });
+
+  it('keeps the letter (for the fallback warning) when placeholders survive the rewrite', async () => {
+    const { run, complete } = runWith(reply(withGap), reply(withGap));
+    const res = await generateLetter(run, profile, draft, options);
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(findNeedsPlaceholders(res.text)).toEqual(['[NEEDS: hourly rate]']);
+  });
+
+  it('makes no extra call when the letter has no placeholders', async () => {
+    const { run, complete } = runWith(reply(`Dear Sam Lee,\n\n${BODY}`));
+    await generateLetter(run, profile, draft, options);
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('recommended Max characters', () => {
+  const questions = 'How to apply:\n1. Why Acme?\n2. What is your rate?';
+
+  it('adds a 10% buffer and rounds up to the next 100', () => {
+    expect(recommendedMaxChars(1000)).toBe(1100);
+    expect(recommendedMaxChars(1001)).toBe(1200);
+    expect(recommendedMaxChars(1234)).toBe(1400);
+    expect(recommendedMaxChars(1818)).toBe(2000);
+  });
+
+  it('caps at 3000', () => {
+    expect(recommendedMaxChars(2800)).toBe(3000);
+    expect(recommendedMaxChars(4000)).toBe(3000);
+  });
+
+  it('raises the limit only for an over-limit letter on a multi-question post', () => {
+    expect(limitAdjustmentFor(1234, 1000, questions)).toEqual({
+      kind: 'adjusted', maxChars: 1400, notice: 'Max characters set to 1400 for this letter. Press Regenerate for a version that fits.',
+    });
+    expect(limitAdjustmentFor(900, 1000, questions)).toEqual({ kind: 'none' });
+    expect(limitAdjustmentFor(1234, 1000, 'Build React apps.')).toEqual({ kind: 'none' });
+  });
+
+  it('keeps the old notice when even 3000 is too short', () => {
+    expect(limitAdjustmentFor(2900, 1000, questions)).toEqual({ kind: 'adjusted', maxChars: 3000, notice: expect.stringContaining('3000') });
+    expect(limitAdjustmentFor(3200, 1000, questions)).toEqual({ kind: 'overCap', notice: OVER_LIMIT_NOTICE });
+  });
+
+  it('changes only this draft\'s Max characters', () => {
+    const d = WriteDraftSchema.parse({ ...draft, jobForm: { ...draft.jobForm, description: questions }, letterOptions: { ...options, maxChars: 1000 } });
+    const next = withAdjustedMaxChars(d, limitAdjustmentFor(1234, 1000, questions));
+    expect(next.letterOptions.maxChars).toBe(1400);
+    expect({ ...next, letterOptions: { ...next.letterOptions, maxChars: 1000 } }).toEqual(d);
+    expect(d.letterOptions.maxChars).toBe(1000);
+    expect(withAdjustedMaxChars(d, { kind: 'overCap', notice: OVER_LIMIT_NOTICE })).toBe(d);
   });
 });

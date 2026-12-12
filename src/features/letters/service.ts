@@ -9,7 +9,7 @@ import {
   bodyBudget, buildAskSystemPrompt, buildAskUserPrompt, buildLetterUserPrompt, fitToChars, buildRevisionSystemPrompt, buildRevisionUserPrompt, buildShortMessagePrompt,
   buildSystemPrompt, cleanModelText, defaultGreeting, finalizeLetter, maxCharsOrDefault, splitGreeting, stripSignOff,
 } from './prompt';
-import { clampAskMaxChars, type LetterOptions, type LetterResult } from './types';
+import { LETTER_MAX_CHARS, clampAskMaxChars, type LetterOptions, type LetterResult } from './types';
 
 /** What a letter call needs: something that can complete a chat, the connection (with key) and the chosen model. */
 export interface ModelRun {
@@ -67,6 +67,35 @@ export const postAsksSeveralQuestions = (description: string): boolean => countA
 
 export const OVER_LIMIT_NOTICE = 'Longer than your character limit because the post asks several questions.';
 
+/** Max characters that fits a letter of this length with a 10% buffer, rounded up to the next 100, capped at the maximum. */
+export function recommendedMaxChars(letterLength: number): number {
+  // Integer maths: letterLength * 1.1 / 100 has floating-point error (1000 * 1.1 = 1100.0000000000002).
+  return Math.min(LETTER_MAX_CHARS.max, Math.ceil((letterLength * 11) / 1000) * 100);
+}
+
+export type LimitAdjustment =
+  | { kind: 'none' }
+  | { kind: 'adjusted'; maxChars: number; notice: string }
+  | { kind: 'overCap'; notice: string };
+
+/**
+ * What to do when a letter comes back longer than Max characters. Only applies when the post asks several questions
+ * (otherwise the letter was already cut to fit). Raises the limit for this draft, or keeps the old notice when even the
+ * maximum is too short.
+ */
+export function limitAdjustmentFor(letterLength: number, maxChars: number, jobDescription: string): LimitAdjustment {
+  if (letterLength <= maxChars || !postAsksSeveralQuestions(jobDescription)) return { kind: 'none' };
+  const recommended = recommendedMaxChars(letterLength);
+  if (recommended < letterLength) return { kind: 'overCap', notice: OVER_LIMIT_NOTICE };
+  return { kind: 'adjusted', maxChars: recommended, notice: `Max characters set to ${recommended} for this letter. Press Regenerate for a version that fits.` };
+}
+
+/** Applies the adjustment to this draft only: just letterOptions.maxChars changes; the saved default is left alone. */
+export function withAdjustedMaxChars<D extends { letterOptions: { maxChars?: number } }>(draft: D, adjustment: LimitAdjustment): D {
+  if (adjustment.kind !== 'adjusted') return draft;
+  return { ...draft, letterOptions: { ...draft.letterOptions, maxChars: adjustment.maxChars } };
+}
+
 /** Every "[NEEDS: …]" placeholder left in a letter, in order, without duplicates. */
 export function findNeedsPlaceholders(text: string): string[] {
   return [...new Set([...text.matchAll(/\[NEEDS:[^\]]*\]/gi)].map((m) => m[0]))];
@@ -83,6 +112,57 @@ export function hasBannedPhrase(text: string, phrase: string): boolean {
   return new RegExp(escapeRx(p).replace(/\s+/g, '\\s+'), 'i').test(text);
 }
 
+/** One automatic rewrite pass over a finished letter (shared by the banned-phrase and placeholder safety nets). */
+async function rewriteOnce(
+  run: ModelRun,
+  profile: Profile,
+  draft: WriteDraft,
+  options: LetterOptions,
+  letterText: string,
+  fallbackGreeting: string,
+  instruction: string,
+  retryNote: string,
+): Promise<{ text: string; usage: AiResponse[] }> {
+  const maxChars = maxCharsOrDefault(options.maxChars);
+  const budget = bodyBudget(maxChars, profile, draft.includeSignOff);
+  const current = stripSignOff(cleanModelText(letterText), profile);
+  const out = await completeLetter(
+    run,
+    profile,
+    buildRevisionSystemPrompt(profile, options, budget),
+    buildRevisionUserPrompt(draft, options, current, instruction),
+    retryNote,
+  );
+  const text = finalizeLetter(out.text, profile, {
+    includeSignOff: draft.includeSignOff,
+    maxChars,
+    fallbackGreeting,
+    fitToLimit: !postAsksSeveralQuestions(jobDescriptionOf(draft)),
+  });
+  return { text, usage: out.usage };
+}
+
+export const NEEDS_REWRITE_INSTRUCTION = 'Rewrite the letter. Replace each [NEEDS: ...] with an honest statement that this specific thing is not in the person\'s experience, plus the closest real strength. Do not invent anything.';
+
+/**
+ * Safety net for a model that left "[NEEDS: …]" placeholders despite the prompt: one rewrite pass replaces them with
+ * honest prose. If any remain after that, the letter is returned as is and the Write tab lists them as a warning.
+ */
+async function enforceNoPlaceholders(
+  run: ModelRun,
+  profile: Profile,
+  draft: WriteDraft,
+  options: LetterOptions,
+  letterText: string,
+  fallbackGreeting: string,
+): Promise<{ text: string; usage: AiResponse[] }> {
+  if (!findNeedsPlaceholders(letterText).length) return { text: letterText, usage: [] };
+  return rewriteOnce(
+    run, profile, draft, options, letterText, fallbackGreeting, NEEDS_REWRITE_INSTRUCTION,
+    'Your previous answer still had [NEEDS: ...] placeholders or was incomplete. Return the full revised letter with every placeholder replaced by honest prose. No sign-off.',
+  );
+}
+
 async function enforceBannedPhrases(
   run: ModelRun,
   profile: Profile,
@@ -94,29 +174,17 @@ async function enforceBannedPhrases(
   const banned = normalizedBannedPhrases(profile);
   if (!banned.length || !banned.some((p) => hasBannedPhrase(letterText, p))) return { text: letterText, usage: [] };
 
-  const maxChars = maxCharsOrDefault(options.maxChars);
-  const budget = bodyBudget(maxChars, profile, draft.includeSignOff);
-  const current = stripSignOff(cleanModelText(letterText), profile);
   const instruction = [
     'Rewrite this letter so none of these exact phrases appear (case-insensitive):',
     ...banned.map((p) => `- ${p}`),
     'Keep all facts and intent the same, and replace only those phrases with natural alternatives.',
   ].join('\n');
 
-  const out = await completeLetter(
-    run,
-    profile,
-    buildRevisionSystemPrompt(profile, options, budget),
-    buildRevisionUserPrompt(draft, options, current, instruction),
+  const out = await rewriteOnce(
+    run, profile, draft, options, letterText, fallbackGreeting, instruction,
     'Your previous answer still used blocked phrases or was incomplete. Return the full revised letter with those phrases removed. No sign-off.',
   );
-
-  const rewritten = finalizeLetter(out.text, profile, {
-    includeSignOff: draft.includeSignOff,
-    maxChars,
-    fallbackGreeting,
-    fitToLimit: !postAsksSeveralQuestions(jobDescriptionOf(draft)),
-  });
+  const rewritten = out.text;
   if (banned.some((p) => hasBannedPhrase(rewritten, p))) {
     throw new DuxError('bad_request', 'The generated letter still includes a blocked phrase. Try again or adjust Phrases to avoid.');
   }
@@ -167,8 +235,9 @@ export async function generateLetter(run: ModelRun, profile: Profile, draft: Wri
     fallbackGreeting,
     fitToLimit: !postAsksSeveralQuestions(jobDescriptionOf(draft)),
   });
-  const enforced = await enforceBannedPhrases(run, profile, draft, options, finalized, fallbackGreeting);
-  return result(run, enforced.text, [...out.usage, ...enforced.usage]);
+  const honest = await enforceNoPlaceholders(run, profile, draft, options, finalized, fallbackGreeting);
+  const enforced = await enforceBannedPhrases(run, profile, draft, options, honest.text, fallbackGreeting);
+  return result(run, enforced.text, [...out.usage, ...honest.usage, ...enforced.usage]);
 }
 
 /**
@@ -204,8 +273,9 @@ export async function reviseLetter(
     fallbackGreeting,
     fitToLimit: !postAsksSeveralQuestions(jobDescriptionOf(draft)),
   });
-  const enforced = await enforceBannedPhrases(run, profile, draft, options, finalized, fallbackGreeting);
-  return result(run, enforced.text, [...out.usage, ...enforced.usage]);
+  const honest = await enforceNoPlaceholders(run, profile, draft, options, finalized, fallbackGreeting);
+  const enforced = await enforceBannedPhrases(run, profile, draft, options, honest.text, fallbackGreeting);
+  return result(run, enforced.text, [...out.usage, ...honest.usage, ...enforced.usage]);
 }
 
 /** Ask mode: answers one question from the profile and the current application context. */

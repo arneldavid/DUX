@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-12 - Honest answers and per-letter Max characters
+
+### Changed
+- Letters no longer contain `[NEEDS: …]` placeholders. When the profile lacks something a question asks for, the AI says so briefly and honestly and answers from the closest real experience. For rate or availability it says you are happy to discuss it.
+- New honesty rule: never imply the candidate did something the profile does not show.
+- The prompt now aims to fit **Max characters** and only exceeds it as a fallback.
+- When a multi-question letter is longer than **Max characters**, DUX raises the limit for that letter (length + 10%, rounded up to 100, at most 3,000) and says "Max characters set to … Press Regenerate for a version that fits." It does not regenerate by itself. Your saved default is unchanged, and **New** restores it.
+
+### Added
+- If the AI still leaves a `[NEEDS: …]` gap, DUX automatically asks it once to rewrite it honestly. The "Fill in before sending" list appears only if that fails.
+
 ## 2026-12-12 - Letters address every instruction in the job post
 
 ### Changed

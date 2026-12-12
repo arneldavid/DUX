@@ -114,8 +114,8 @@ Notes:
 - The cost line is an estimate from token usage and the prices you entered for the model (OpenRouter's own cost when available; local models are free).
 - The prompt explicitly tells the model to look for candidate-directed requirements in the job description (questions to address, required words/phrases, strict limits) and to ignore FAQ-style company self-answer sections.
 - When the post asks questions, the letter answers each one in order, in its own short paragraph of natural prose (no numbering unless the post asks for it).
-- If the post asks two or more questions (lines like "1.", "2)", "Q1" or lines ending in "?", in the "How to apply" part when there is one), DUX does not cut a letter that runs past **Max characters**. A short note under the letter says why.
-- When your resume or About me lacks a fact the post asks for (for example your rate), the AI writes `[NEEDS: …]` instead of guessing. DUX lists every such gap above **Copy letter** so you can fill it in before sending.
+- If the post asks two or more questions (lines like "1.", "2)", "Q1" or lines ending in "?", in the "How to apply" part when there is one), DUX does not cut a letter that runs past **Max characters**. Instead it raises **Max characters for this letter only** (letter length + 10%, rounded up to the next 100, at most 3,000) and tells you. Press **Regenerate** if you want a version written for that limit; DUX never regenerates by itself. Your saved default is unchanged, and **New** goes back to it. If even 3,000 is too short, a note explains why the letter is longer.
+- When your resume or About me lacks something the post asks for (for example a specific campaign or your rate), the AI says so honestly and answers from your closest real experience; for rate or availability it says you are happy to discuss it. It never invents experience or leaves placeholders. If a model still leaves a `[NEEDS: …]` gap, DUX asks it once to rewrite that part; only if that fails are the gaps listed above **Copy letter**.
 
 ### Ask mode (answer application questions)
 
