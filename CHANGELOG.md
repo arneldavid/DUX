@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-12 - Higher letter limit and honest Ask answers
+
+### Changed
+- Letter **Max characters** now goes up to **5,000** (default 1,000, minimum 500). The automatic raise for multi-question letters is capped at 5,000 too.
+- **Ask** follows the same honesty rules as letters. If the profile lacks something, the answer says so briefly, then answers from the closest real experience. For rate or availability it says you are happy to discuss it. It never implies experience you don't have and never leaves placeholders.
+
+### Added
+- If an Ask answer still contains a `[NEEDS: …]` gap, DUX automatically asks once more for an honest answer.
+
 ## 2026-12-12 - Honest answers and per-letter Max characters
 
 ### Changed

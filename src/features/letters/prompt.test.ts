@@ -96,11 +96,12 @@ describe('prompt builder', () => {
 });
 
 describe('max characters', () => {
-  it('clamps typed values to 500–3000 and falls back to 1000', () => {
+  it('clamps typed values to 500–5000 and falls back to 1000', () => {
     expect(clampLetterMaxChars('')).toBe(1000);
     expect(clampLetterMaxChars('12')).toBe(500);
     expect(clampLetterMaxChars('1800')).toBe(1800);
-    expect(clampLetterMaxChars(99999)).toBe(3000);
+    expect(clampLetterMaxChars(99999)).toBe(5000);
+    expect(clampLetterMaxChars(4200)).toBe(4200);
     expect(clampLetterMaxChars(800)).toBe(800);
   });
 });

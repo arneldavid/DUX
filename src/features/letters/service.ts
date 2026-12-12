@@ -278,15 +278,24 @@ export async function reviseLetter(
   return result(run, enforced.text, [...out.usage, ...honest.usage, ...enforced.usage]);
 }
 
+export const ASK_NEEDS_RETRY_NOTE = 'Your previous answer left a [NEEDS: ...] placeholder. Answer again without any placeholders or brackets: say honestly that this specific thing is not in the person\'s experience, plus the closest real strength. Do not invent anything.';
+
 /** Ask mode: answers one question from the profile and the current application context. */
 export async function askQuestion(run: ModelRun, profile: Profile, draft: WriteDraft, question: string, maxChars: number): Promise<LetterResult> {
   const q = question.trim();
   if (!q) throw new DuxError('bad_request', 'Type a question first.');
   const limit = clampAskMaxChars(maxChars);
-  const res = await run.ai.complete(run.conn, requestFor(run, buildAskSystemPrompt(profile, limit), buildAskUserPrompt(draft, q)));
-  const text = cleanModelText(res.text);
-  if (!text) throw emptyOutputError(res);
-  return result(run, fitToChars(text, limit), [res]);
+  const req = requestFor(run, buildAskSystemPrompt(profile, limit), buildAskUserPrompt(draft, q));
+  const calls = [await run.ai.complete(run.conn, req)];
+  // Same safety net as letters: one more try when the model left a [NEEDS: …] gap instead of an honest answer.
+  if (findNeedsPlaceholders(calls[0]!.text).length) {
+    const user = `${req.messages[0]!.content}\n\n${ASK_NEEDS_RETRY_NOTE}`;
+    calls.push(await run.ai.complete(run.conn, { ...req, messages: [{ role: 'user', content: user }] }));
+  }
+  const last = calls[calls.length - 1]!;
+  const text = cleanModelText(last.text);
+  if (!text) throw emptyOutputError(last);
+  return result(run, fitToChars(text, limit), calls);
 }
 
 export async function shortMessage(run: ModelRun, profile: Profile, letterText: string): Promise<LetterResult> {

@@ -2,6 +2,12 @@
 
 Choices that differ from, or add to, SPEC.md, with the reason.
 
+## 2026-12-12 - Higher letter limit and honest Ask answers
+
+1. **Letter Max characters range is now 500–5,000** (default 1,000), chosen by the user so multi-question posts fit. It replaces the earlier 500–3,000 entry. No storage change was needed: the schemas already accept up to 10,000. The Ask range (100–3,000) is unchanged.
+2. **Ask uses the letter honesty rules.** Ask previously said "say briefly what is missing so the candidate can fill it in", which led to fill-in gaps. It now answers honestly from real experience instead.
+3. **Ask's safety net is a single retry, not a revision pass.** An answer has no greeting or sign-off to keep, so DUX simply asks again with a firmer note.
+
 ## 2026-12-12 - Honest answers instead of placeholders; per-letter Max characters
 
 1. **No `[NEEDS: …]` placeholders.** A letter with gaps is not ready to send, so the AI now states a missing fact honestly and answers from the closest real experience. A one-pass rewrite (the same mechanism as banned phrases) is the safety net; the on-screen list of gaps is only the last fallback.

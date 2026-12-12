@@ -25,7 +25,7 @@ export interface LetterResult {
 }
 
 /** Max characters for a letter: the Write tab's only length control (the Short/Standard/Detailed choice was removed). */
-export const LETTER_MAX_CHARS = { default: 1000, min: 500, max: 3000 } as const;
+export const LETTER_MAX_CHARS = { default: 1000, min: 500, max: 5000 } as const;
 export const DEFAULT_LETTER_MAX_CHARS = LETTER_MAX_CHARS.default;
 
 /** Keeps a typed or stored value inside the allowed range; anything unreadable becomes the default. */

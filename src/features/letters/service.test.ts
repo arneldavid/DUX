@@ -4,7 +4,7 @@ import type { ModelOption } from '../../shared/models';
 import type { Profile } from '../../storage/schema';
 import { WriteDraftSchema } from '../capture/draft';
 import {
-  NEEDS_REWRITE_INSTRUCTION, OVER_LIMIT_NOTICE, askQuestion, countApplicantQuestions, findNeedsPlaceholders, generateLetter, limitAdjustmentFor,
+  ASK_NEEDS_RETRY_NOTE, NEEDS_REWRITE_INSTRUCTION, OVER_LIMIT_NOTICE, askQuestion, countApplicantQuestions, findNeedsPlaceholders, generateLetter, limitAdjustmentFor,
   postAsksSeveralQuestions, recommendedMaxChars, reviseLetter, withAdjustedMaxChars, type ModelRun,
 } from './service';
 
@@ -94,7 +94,11 @@ describe('letter service', () => {
     const res = await askQuestion(run, profile, draft, 'How many years of React?', 300);
     const sent = complete.mock.calls[0]![1];
     expect(sent.system).toContain('<resume>');
-    expect(sent.system).toContain('do not guess');
+    expect(sent.system).toContain('do not invent it and do not write as if it happened');
+    expect(sent.system).toContain('say you are happy to discuss it');
+    expect(sent.system).toContain('Never imply the candidate did something the profile does not show');
+    expect(sent.system).toContain('Never leave placeholders or brackets');
+    expect(sent.system).not.toMatch(/NEEDS|so the candidate can fill it in/);
     expect(sent.system).toContain('under 300 characters');
     expect(sent.messages[0]!.content).toContain('<question>\nHow many years of React?\n</question>');
     expect(sent.messages[0]!.content).toContain('company: Acme');
@@ -201,9 +205,10 @@ describe('recommended Max characters', () => {
     expect(recommendedMaxChars(1818)).toBe(2000);
   });
 
-  it('caps at 3000', () => {
-    expect(recommendedMaxChars(2800)).toBe(3000);
-    expect(recommendedMaxChars(4000)).toBe(3000);
+  it('caps at 5000', () => {
+    expect(recommendedMaxChars(2800)).toBe(3100);
+    expect(recommendedMaxChars(4600)).toBe(5000);
+    expect(recommendedMaxChars(6000)).toBe(5000);
   });
 
   it('raises the limit only for an over-limit letter on a multi-question post', () => {
@@ -214,9 +219,9 @@ describe('recommended Max characters', () => {
     expect(limitAdjustmentFor(1234, 1000, 'Build React apps.')).toEqual({ kind: 'none' });
   });
 
-  it('keeps the old notice when even 3000 is too short', () => {
-    expect(limitAdjustmentFor(2900, 1000, questions)).toEqual({ kind: 'adjusted', maxChars: 3000, notice: expect.stringContaining('3000') });
-    expect(limitAdjustmentFor(3200, 1000, questions)).toEqual({ kind: 'overCap', notice: OVER_LIMIT_NOTICE });
+  it('keeps the old notice when even 5000 is too short', () => {
+    expect(limitAdjustmentFor(4900, 1000, questions)).toEqual({ kind: 'adjusted', maxChars: 5000, notice: expect.stringContaining('5000') });
+    expect(limitAdjustmentFor(5200, 1000, questions)).toEqual({ kind: 'overCap', notice: OVER_LIMIT_NOTICE });
   });
 
   it('changes only this draft\'s Max characters', () => {
@@ -226,5 +231,22 @@ describe('recommended Max characters', () => {
     expect({ ...next, letterOptions: { ...next.letterOptions, maxChars: 1000 } }).toEqual(d);
     expect(d.letterOptions.maxChars).toBe(1000);
     expect(withAdjustedMaxChars(d, { kind: 'overCap', notice: OVER_LIMIT_NOTICE })).toBe(d);
+  });
+});
+
+describe('Ask placeholder safety net', () => {
+  it('asks once more when the answer has a [NEEDS:] gap', async () => {
+    const { run, complete } = runWith(reply('My rate is [NEEDS: hourly rate].'), reply('I am happy to discuss my rate.'));
+    const res = await askQuestion(run, profile, draft, 'What is your hourly rate?', 300);
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(complete.mock.calls[1]![1].messages[0]!.content).toContain(ASK_NEEDS_RETRY_NOTE);
+    expect(res.text).toBe('I am happy to discuss my rate.');
+    expect(res.usage.inputTokens).toBe(2000);
+  });
+
+  it('makes no extra call for a clean answer', async () => {
+    const { run, complete } = runWith(reply('I am happy to discuss my rate.'));
+    await askQuestion(run, profile, draft, 'What is your hourly rate?', 300);
+    expect(complete).toHaveBeenCalledTimes(1);
   });
 });

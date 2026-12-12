@@ -101,7 +101,7 @@ DUX is built around LinkedIn, but you can use it for any job. In card 1, skip Ca
 1. In **Settings → My profile**, paste your resume and about-me text, then save.
 2. In **Write**, capture a job post first.
 3. In card 4 (**Generate letter**), choose a model, set **Max characters**, add optional instructions, then click **Generate cover letter**. The button animates and the Result card shows progress while the AI works.
-4. **Max characters** is the only length setting: default **1,000**, allowed **500–3,000**. Type any number; DUX corrects it when you leave the box. The limit includes the greeting and sign-off, and the AI aims for about one word per 6 characters.
+4. **Max characters** is the only length setting: default **1,000**, allowed **500–5,000**. Type any number; DUX corrects it when you leave the box. The limit includes the greeting and sign-off, and the AI aims for about one word per 6 characters.
 5. In card 5 (**Result**), edit as needed, then press **Copy letter**. **Clear** empties the result (Undo is offered for a few seconds).
 6. **Notify** (switch in the Result header) shows a desktop notification when a letter is ready, so you can work in another tab meanwhile. It is saved in this browser only and is on by default.
 7. Use **Ask for changes** to change the current letter, for example "make paragraph 2 more specific" or "don't mention the location". The revision edits the letter you have instead of writing a new one, keeps everything you didn't ask to change, and always keeps the greeting and your sign-off.
@@ -114,14 +114,14 @@ Notes:
 - The cost line is an estimate from token usage and the prices you entered for the model (OpenRouter's own cost when available; local models are free).
 - The prompt explicitly tells the model to look for candidate-directed requirements in the job description (questions to address, required words/phrases, strict limits) and to ignore FAQ-style company self-answer sections.
 - When the post asks questions, the letter answers each one in order, in its own short paragraph of natural prose (no numbering unless the post asks for it).
-- If the post asks two or more questions (lines like "1.", "2)", "Q1" or lines ending in "?", in the "How to apply" part when there is one), DUX does not cut a letter that runs past **Max characters**. Instead it raises **Max characters for this letter only** (letter length + 10%, rounded up to the next 100, at most 3,000) and tells you. Press **Regenerate** if you want a version written for that limit; DUX never regenerates by itself. Your saved default is unchanged, and **New** goes back to it. If even 3,000 is too short, a note explains why the letter is longer.
+- If the post asks two or more questions (lines like "1.", "2)", "Q1" or lines ending in "?", in the "How to apply" part when there is one), DUX does not cut a letter that runs past **Max characters**. Instead it raises **Max characters for this letter only** (letter length + 10%, rounded up to the next 100, at most 5,000) and tells you. Press **Regenerate** if you want a version written for that limit; DUX never regenerates by itself. Your saved default is unchanged, and **New** goes back to it. If even 5,000 is too short, a note explains why the letter is longer.
 - When your resume or About me lacks something the post asks for (for example a specific campaign or your rate), the AI says so honestly and answers from your closest real experience; for rate or availability it says you are happy to discuss it. It never invents experience or leaves placeholders. If a model still leaves a `[NEEDS: …]` gap, DUX asks it once to rewrite that part; only if that fails are the gaps listed above **Copy letter**.
 
 ### Ask mode (answer application questions)
 
 1. In card 4, switch from **Cover letter** to **Ask**.
 2. Paste a question from the application form, for example "How many years of experience do you have with React?", and set **Max characters** to match the form's limit (default 500).
-3. Press **Ask AI**. The answer uses only facts from your profile and the job in card 1. If the fact isn't in your profile, DUX says so instead of guessing.
+3. Press **Ask AI**. The answer uses only facts from your profile and the job in card 1. If something isn't in your profile, the answer says so honestly and then answers from your closest real experience (for rate or availability, it says you are happy to discuss it). It never invents experience or leaves placeholders.
 4. Copy the answer from the **Answer** card. Every answer is listed under **Answered for this application**; click a question to show it again.
 5. **Save to tracker** adds the answers to the application's **Q&A** (also synced to Airtable). Asking the same question again replaces the old answer.
 
