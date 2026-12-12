@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Moon, PenLine, ClipboardList, MessageSquareText, Settings as SettingsIcon, Sun } from 'lucide-react';
+import { Circle, CircleCheck, Moon, PenLine, ClipboardList, MessageSquareText, Settings as SettingsIcon, Sun } from 'lucide-react';
 import { send } from '../../messaging/client';
 import type { Settings } from '../../storage/schema';
 import { PROVIDERS, PROVIDER_INFO, PROVIDER_SECRET_KEY } from '../../shared/providers';
-import { IconButton, Tag, ToastProvider } from '../../ui/components';
+import { Button, Card, IconButton, Tag, ToastProvider } from '../../ui/components';
 import { PAGE_TYPE_LABEL } from '../../features/capture/pageInfo';
 import { usePageInfo } from './usePageInfo';
 import { WriteTab } from './tabs/WriteTab';
@@ -87,8 +87,8 @@ export function App() {
                 key={id}
                 onClick={() => setTab(id)}
                 aria-current={tab === id ? 'page' : undefined}
-                className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-                  tab === id ? 'bg-primary/15 text-primary' : 'text-muted'
+                className={`flex cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition active:scale-95 ${
+                  tab === id ? 'bg-primary/15 text-primary shadow-sm' : 'text-muted hover:bg-primary/5 hover:text-ink'
                 }`}
               >
                 <Icon size={16} strokeWidth={1.75} aria-hidden />
@@ -100,22 +100,23 @@ export function App() {
 
         <main className="flex-1 overflow-y-auto px-4 pb-4">
           {showOnboarding && (
-            <section className="mb-3 rounded-[var(--radius-card)] border border-[var(--card-border)] bg-[var(--card)] p-3 shadow-[var(--shadow)] backdrop-blur-md">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">First run checklist</h2>
-                <button className="text-xs text-muted hover:text-ink" onClick={() => setDismissOnboarding(true)}>Hide</button>
-              </div>
-              <ol className="space-y-1 text-xs text-muted">
-                <li className={onboarding.hasAiProvider ? 'text-success' : ''}>{onboarding.hasAiProvider ? '✓' : '•'} Set up an AI provider (key + model)</li>
-                <li className={onboarding.hasResume ? 'text-success' : ''}>{onboarding.hasResume ? '✓' : '•'} Add resume text in My profile</li>
-                <li className={onboarding.hasSnippets ? 'text-success' : ''}>{onboarding.hasSnippets ? '✓' : '•'} Add your first snippets</li>
+            <Card title="Get started" subtitle="A few steps so DUX can write for you." className="mb-3" action={<Button variant="link" size="sm" onClick={() => setDismissOnboarding(true)}>Hide</Button>}>
+              <ol className="flex flex-col gap-1.5">
+                {[
+                  { done: onboarding.hasAiProvider, text: 'Set up an AI provider (key + model)', go: 'settings' as const },
+                  { done: onboarding.hasResume, text: 'Add your resume in My profile', go: 'settings' as const },
+                  { done: onboarding.hasSnippets, text: 'Add your first snippets', go: 'snippets' as const },
+                ].map((s) => (
+                  <li key={s.text} className="flex items-center gap-2 text-xs">
+                    {s.done
+                      ? <CircleCheck size={16} className="shrink-0 text-success" aria-label="Done" />
+                      : <Circle size={16} className="shrink-0 text-muted" aria-label="To do" />}
+                    <span className={`flex-1 ${s.done ? 'text-muted line-through' : ''}`}>{s.text}</span>
+                    {!s.done && <Button variant="link" size="sm" onClick={() => setTab(s.go)}>Open</Button>}
+                  </li>
+                ))}
               </ol>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button className="rounded-lg border border-[var(--card-border)] bg-field px-2.5 py-1 text-xs" onClick={() => setTab('settings')}>Open Settings</button>
-                <button className="rounded-lg border border-[var(--card-border)] bg-field px-2.5 py-1 text-xs" onClick={() => setTab('snippets')}>Open Snippets</button>
-                <button className="rounded-lg border border-[var(--card-border)] bg-field px-2.5 py-1 text-xs" onClick={() => setTab('write')}>Open Write</button>
-              </div>
-            </section>
+            </Card>
           )}
           {tab === 'write' && <WriteTab page={page} />}
           {tab === 'tracker' && <TrackerTab />}

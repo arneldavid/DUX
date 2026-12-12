@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-12 - Consistent UI across DUX (phase C)
+
+### Changed
+- **First-run checklist** is now a "Get started" card with check icons and an **Open** link per step. This fixes the garbled check marks.
+- **Navigation** tabs have hover and press feedback.
+- **Tracker tab:**
+  - A **This week** card shows the big number, a progress bar and only the statuses in use; follow-ups due appear as a badge.
+  - **Applications** has a search box with an icon, status filter chips, Export/Import as icon buttons, and a highlighted selected card.
+  - The details panel has a close button, 2-column fields, URL fields with inline open icons, and a Copy link for the letter and Q&A.
+  - Duplicate "Open …" buttons are removed. **Delete** (red) sits on the left and **Save changes** on the right.
+  - Deleting offers **Undo** in the toast.
+- **Snippets tab:**
+  - The search box has an icon. The popup on/off is a labelled switch, **Page popup**.
+  - **Save changes** appears only when something is unsaved (otherwise an "All saved" tag).
+  - Each snippet shows **Copy** (primary) and **Insert** (secondary), with Edit, Delete, Pin and Move as small round icon buttons. Pinned snippets show a pin.
+- **Settings:** buttons use the shared small size and loading state. Confirm-to-reload and confirm-to-remove turn red.
+- **Full tracker:** small Export/Import buttons with icons, a "N selected" counter, **Mark Applied**, and a red **Delete**. Round open-link icons, and selected rows are highlighted.
+- **In-page snippet popup:** colours, rounded corners, a violet top accent and pill buttons now match the side panel.
 ## 2026-12-12 - Ask mode (phase B)
 
 ### Added

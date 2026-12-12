@@ -73,7 +73,7 @@ export function AirtableSyncButton({ onSynced, compact = false }: { onSynced?: (
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="secondary"
-          className={compact ? 'h-8 px-3 text-xs' : ''}
+          size={compact ? 'sm' : 'md'}
           onClick={() => void sync()}
           disabled={!ready || busy}
           icon={<RefreshCw size={compact ? 14 : 16} className={busy ? 'animate-spin' : ''} />}

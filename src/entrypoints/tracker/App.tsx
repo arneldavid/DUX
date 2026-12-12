@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { CheckCheck, ExternalLink, FileDown, FileUp, Trash2 } from 'lucide-react';
 import { send } from '../../messaging/client';
 import { nowIso } from '../../shared/utils';
 import { STATUSES, type Application } from '../../storage/schema';
@@ -188,10 +188,12 @@ function TrackerPage() {
 
           <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" onClick={() => void exportCsv()}>Export CSV</Button>
-            <label className="inline-flex"><input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCsv(f); }} /><span className="inline-flex h-10 cursor-pointer items-center rounded-full border border-primary px-5 text-sm text-primary hover:bg-primary/10">Import CSV</span></label>
-            <Button variant="ghost" onClick={() => void bulkStatus('Applied')} disabled={!selected.length}>Mark Applied ({selected.length})</Button>
-            <Button variant="ghost" onClick={() => void bulkDelete()} disabled={!selected.length}>Delete selected</Button>
+            <Button size="sm" variant="secondary" onClick={() => void exportCsv()} icon={<FileDown size={14} />}>Export CSV</Button>
+            <label className="inline-flex"><input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCsv(f); }} /><span className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-primary/60 bg-primary/5 px-3 text-xs font-medium text-primary transition hover:border-primary hover:bg-primary/10"><FileUp size={14} aria-hidden />Import CSV</span></label>
+            <span className="mx-1 h-5 w-px bg-[var(--card-border)]" aria-hidden />
+            <span className="text-xs text-muted">{selected.length ? `${selected.length} selected` : 'Select rows for bulk actions'}</span>
+            <Button size="sm" variant="ghost" onClick={() => void bulkStatus('Applied')} disabled={!selected.length} icon={<CheckCheck size={14} />}>Mark Applied</Button>
+            <Button size="sm" variant="danger" onClick={() => void bulkDelete()} disabled={!selected.length} icon={<Trash2 size={14} />}>Delete</Button>
           </div>
           <AirtableSyncButton compact onSynced={() => void load()} />
           </div>
@@ -220,7 +222,7 @@ function TrackerPage() {
             </thead>
             <tbody>
               {filtered.map((a) => (
-                <tr key={a.id} className="align-top hover:bg-white/5">
+                <tr key={a.id} className={`align-top transition-colors hover:bg-primary/5 ${selected.includes(a.id) ? "bg-primary/10" : ""}`}>
                   <td className="border-b border-r border-[var(--card-border)] px-2 py-2 text-center" style={{ width: '42px', minWidth: '42px' }}><input type="checkbox" checked={selected.includes(a.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, a.id] : prev.filter((id) => id !== a.id))} /></td>
                   <td className="border-b border-r border-[var(--card-border)] p-2 break-words">{a.company}</td>
                   <td className="border-b border-r border-[var(--card-border)] p-2 break-words">{a.roleTitle}</td>
@@ -238,7 +240,7 @@ function TrackerPage() {
                   <td className="border-b border-r border-[var(--card-border)] p-2">
                     <div className="flex items-center gap-1">
                       <input value={a.jobUrl} onChange={(e) => void save({ ...a, jobUrl: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" />
-                      <button type="button" aria-label="Open job URL" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-field text-muted hover:text-ink" onClick={() => openInNewTab(a.jobUrl)} disabled={!a.jobUrl.trim()}>
+                      <button type="button" aria-label="Open job URL" title="Open in a new tab" className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--card-border)] bg-neutral text-muted transition hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40" onClick={() => openInNewTab(a.jobUrl)} disabled={!a.jobUrl.trim()}>
                         <ExternalLink size={14} />
                       </button>
                     </div>
@@ -246,7 +248,7 @@ function TrackerPage() {
                   <td className="border-b border-r border-[var(--card-border)] p-2">
                     <div className="flex items-center gap-1">
                       <input value={a.companyWebsite} onChange={(e) => void save({ ...a, companyWebsite: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" />
-                      <button type="button" aria-label="Open company website" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-field text-muted hover:text-ink" onClick={() => openInNewTab(a.companyWebsite)} disabled={!a.companyWebsite.trim()}>
+                      <button type="button" aria-label="Open company website" title="Open in a new tab" className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--card-border)] bg-neutral text-muted transition hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40" onClick={() => openInNewTab(a.companyWebsite)} disabled={!a.companyWebsite.trim()}>
                         <ExternalLink size={14} />
                       </button>
                     </div>
@@ -254,7 +256,7 @@ function TrackerPage() {
                   <td className="border-b border-r border-[var(--card-border)] p-2">
                     <div className="flex items-center gap-1">
                       <input value={a.companyProfileUrl} onChange={(e) => void save({ ...a, companyProfileUrl: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" />
-                      <button type="button" aria-label="Open company profile" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-field text-muted hover:text-ink" onClick={() => openInNewTab(a.companyProfileUrl)} disabled={!a.companyProfileUrl.trim()}>
+                      <button type="button" aria-label="Open company profile" title="Open in a new tab" className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--card-border)] bg-neutral text-muted transition hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40" onClick={() => openInNewTab(a.companyProfileUrl)} disabled={!a.companyProfileUrl.trim()}>
                         <ExternalLink size={14} />
                       </button>
                     </div>
@@ -262,7 +264,7 @@ function TrackerPage() {
                   <td className="border-b border-r border-[var(--card-border)] p-2">
                     <div className="flex items-center gap-1">
                       <input value={a.recruiterProfileUrl} onChange={(e) => void save({ ...a, recruiterProfileUrl: e.target.value })} className="h-8 w-full rounded-lg bg-field px-2 text-xs" />
-                      <button type="button" aria-label="Open recruiter profile" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-field text-muted hover:text-ink" onClick={() => openInNewTab(a.recruiterProfileUrl)} disabled={!a.recruiterProfileUrl.trim()}>
+                      <button type="button" aria-label="Open recruiter profile" title="Open in a new tab" className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--card-border)] bg-neutral text-muted transition hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40" onClick={() => openInNewTab(a.recruiterProfileUrl)} disabled={!a.recruiterProfileUrl.trim()}>
                         <ExternalLink size={14} />
                       </button>
                     </div>

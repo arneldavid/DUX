@@ -162,3 +162,10 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 2. **Separate question box and limit.** "Additional instructions" stays letter-only, so switching modes never mixes one-off questions into saved letter preferences. Ask has its own max characters (100–3,000, default 500), because form answers are usually shorter.
 3. **Answers are kept on the draft and merged into Application.qa on save**, matched by question text (case- and spacing-insensitive). Newest answer wins. This reuses the existing `qa` field and its Airtable "Q&A" column, so there is no schema or table change.
 4. **No sign-off or greeting on answers**, and answers are trimmed locally at a sentence end to respect the limit.
+
+## 2026-12-12 - Consistent UI across DUX (phase C)
+
+1. **Destructive actions use the `danger` style and offer Undo where possible.** This replaces the plain "Undo delete" button and grey Delete buttons, so the risky action always looks the same.
+2. **Snippets popup on/off became a switch.** A labelled switch shows the current state at a glance. It calls the same toggle as before.
+3. **Tracker dashboard shows only statuses in use.** Nine zero-count tags were noise in the narrow panel; the full list is still in the filter chips.
+4. **Autofill popup stays dark.** It sits on arbitrary websites and must not depend on DUX's theme; only radius, accents and button shapes were aligned with the side panel.

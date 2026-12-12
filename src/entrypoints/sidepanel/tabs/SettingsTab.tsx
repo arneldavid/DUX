@@ -284,9 +284,10 @@ export function SettingsTab({ settings, onSettings }: Props) {
         </p>
         <div className="mt-2">
           <Button
-            className="h-8 px-3 text-xs"
-            variant="ghost"
-            disabled={reloadBusy || !airtableStatus?.connected}
+            size="sm"
+            variant={confirmReload ? 'danger' : 'ghost'}
+            loading={reloadBusy}
+            disabled={!airtableStatus?.connected}
             onClick={() => void reloadFromAirtable()}
           >
             {reloadBusy ? 'Reloading…' : confirmReload ? 'Click again: replace local data with Airtable' : 'Reload everything from Airtable'}
@@ -366,10 +367,11 @@ export function SettingsTab({ settings, onSettings }: Props) {
                 <p className="mb-2 text-xs text-muted">Test uses the saved token and the Base ID shown above (no need to save first). It checks that every table and field exists.</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
-                    className="h-8 px-3 text-xs"
+                    size="sm"
                     variant="secondary"
                     onClick={() => void testAirtableConnection()}
-                    disabled={airtableTestBusy || !secretStatus?.airtableToken || !settings.airtable.baseId.trim() || !!baseIdProblem}
+                    loading={airtableTestBusy}
+                    disabled={!secretStatus?.airtableToken || !settings.airtable.baseId.trim() || !!baseIdProblem}
                   >
                     {airtableTestBusy ? 'Testing…' : 'Test connection'}
                   </Button>
@@ -443,10 +445,10 @@ export function SettingsTab({ settings, onSettings }: Props) {
           API keys and the Airtable token are never included.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button className="h-8 px-3 text-xs" variant="secondary" onClick={() => void exportConfig()} disabled={exportBusy || importBusy} icon={<FileDown size={14} />}>
+          <Button size="sm" variant="secondary" onClick={() => void exportConfig()} loading={exportBusy} disabled={importBusy} icon={<FileDown size={14} />}>
             {exportBusy ? 'Exporting…' : 'Export config'}
           </Button>
-          <Button className="h-8 px-3 text-xs" variant="secondary" onClick={pickImportFile} disabled={importBusy || exportBusy} icon={<FileUp size={14} />}>
+          <Button size="sm" variant="secondary" onClick={pickImportFile} loading={importBusy} disabled={exportBusy} icon={<FileUp size={14} />}>
             {importBusy ? 'Importing…' : 'Import config'}
           </Button>
           <input
@@ -464,7 +466,7 @@ export function SettingsTab({ settings, onSettings }: Props) {
 
       <div className="sticky bottom-0 z-10 rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-2 backdrop-blur-md">
         <div className="flex justify-center">
-          <Button className="min-w-[200px]" onClick={() => void saveChanges()} disabled={busy || !hasPendingChanges}>
+          <Button className="min-w-[200px]" onClick={() => void saveChanges()} loading={busy} disabled={!hasPendingChanges}>
           {busy ? 'Saving…' : 'Save changes'}
           </Button>
         </div>

@@ -108,14 +108,14 @@ export function SecretField({ id, field, kind, label, placeholder, required, sec
       </div>
       {problem && <p id={`${id}-problem`} className="mt-1 text-xs text-danger">{problem}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button className="h-8 px-3 text-xs" onClick={() => void save()} disabled={busy || !value.trim() || !!problem}>
+        <Button size="sm" onClick={() => void save()} disabled={busy || !value.trim() || !!problem}>
           {saved ? 'Replace' : 'Save'}
         </Button>
         {actions}
         {saved && (
           <Button
-            className={`h-8 px-3 text-xs ${confirmRemove ? 'bg-danger/15 text-danger' : ''}`}
-            variant="ghost"
+            size="sm"
+            variant={confirmRemove ? 'danger' : 'ghost'}
             icon={<Trash2 size={14} />}
             onClick={() => void remove()}
             disabled={busy}

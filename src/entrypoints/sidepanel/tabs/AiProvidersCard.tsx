@@ -204,7 +204,7 @@ function ProviderSection({ provider, settings, onChange, secrets, onSecrets }: P
           // Cloud keys are checked right after saving. LM Studio needs a click for its permission prompt.
           afterSave={provider === 'lmstudio' ? undefined : () => test()}
           actions={(
-            <Button className="h-8 px-3 text-xs" variant="ghost" onClick={() => void test()} disabled={busy || (info.requiresKey && !hasKey)}>
+            <Button size="sm" variant="secondary" onClick={() => void test()} loading={busy} disabled={info.requiresKey && !hasKey}>
               {busy ? 'Testing…' : provider === 'lmstudio' ? 'Test connection' : 'Test key'}
             </Button>
           )}
@@ -243,8 +243,9 @@ function ProviderSection({ provider, settings, onChange, secrets, onSecrets }: P
             ))}
           </div>
           <Button
-            className="mt-2 h-8 px-3 text-xs"
-            variant="secondary"
+            size="sm"
+            className="mt-2"
+            variant="ghost"
             icon={<Plus size={14} />}
             onClick={() => setModels([...models, blankModel()])}
             disabled={models.length >= MAX_MODELS_PER_PROVIDER}

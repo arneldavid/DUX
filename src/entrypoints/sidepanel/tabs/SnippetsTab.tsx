@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, PenLine, Pin, PinOff, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, Eye, EyeOff, PenLine, Pin, PinOff, Plus, Search, TextCursorInput, Trash2, X } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { STORAGE_KEYS } from '../../../shared/constants';
 import { newId, nowIso } from '../../../shared/utils';
 import { SNIPPET_CATEGORIES, type Settings, type Snippet } from '../../../storage/schema';
-import { Button, Card, useToast } from '../../../ui/components';
+import { Button, Card, IconButton, Tag, Toggle, useToast } from '../../../ui/components';
 
 const ICONS = ['🔖', '👤', '✉️', '📞', '🔗', '🌐', '💻', '🏠', '📍', '⏳', '💰', '📝', '✨'];
 
@@ -372,35 +372,43 @@ export function SnippetsTab() {
 
   return (
     <div className="flex flex-col gap-3 pt-2">
-      <Card title="Snippets">
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search label, value or category"
-          className="h-10 w-full rounded-xl bg-field px-3 text-sm"
-        />
-
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => setShowComposer((v) => !v)} icon={showComposer ? <X size={16} /> : <Plus size={16} />}>
-            {showComposer ? 'Close' : 'Add snippet'}
-          </Button>
-          <Button variant="ghost" onClick={() => void togglePopup()}>
-            {settings?.autofill.enabled ? 'Disable popup' : 'Enable popup'}
-          </Button>
-          <div className="ml-auto">
-            <Button onClick={() => void saveAll()} disabled={!hasChanges}>Save</Button>
-          </div>
+      <Card
+        title="Snippets"
+        subtitle="Copy, or insert into the field you clicked on the page. Drag or use arrows to reorder."
+        action={hasChanges
+          ? <Button size="sm" onClick={() => void saveAll()} title="Save order, category and popup changes">Save changes</Button>
+          : <Tag tone="success">All saved</Tag>}
+      >
+        <div className="dux-input-shell flex items-center gap-2 rounded-xl bg-field px-3">
+          <Search size={16} className="shrink-0 text-muted" aria-hidden />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search label, value or category"
+            aria-label="Search snippets"
+            className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-muted"
+          />
         </div>
 
-        <p className="mt-1 text-xs text-muted">
-          Popup: <span className={settings?.autofill.enabled ? 'text-success' : 'text-danger'}>{settings?.autofill.enabled ? 'Enabled' : 'Disabled'}</span> · Shortcut Alt+Shift+S.
-        </p>
-        <p className="mt-1 text-xs text-muted">Use drag-and-drop or arrows for order. Save applies order + category/popup settings.</p>
-        {hasChanges && <p className="mt-1 text-xs text-accent">You have unsaved snippet changes.</p>}
+        <div className="mt-3 flex items-center gap-2">
+          <Button variant={showComposer ? 'ghost' : 'secondary'} size="sm" onClick={() => setShowComposer((v) => !v)} icon={showComposer ? <X size={14} /> : <Plus size={14} />}>
+            {showComposer ? 'Close' : 'Add snippet'}
+          </Button>
+          <div className="ml-auto">
+            <Toggle
+              checked={!!settings?.autofill.enabled}
+              onChange={() => void togglePopup()}
+              label="In-page snippet popup"
+              text="Page popup"
+              hint="Alt+Shift+S"
+            />
+          </div>
+        </div>
+        {hasChanges && <p className="mt-2 rounded-lg bg-accent/15 px-3 py-1.5 text-xs text-ink">You have unsaved snippet changes. Press <strong>Save changes</strong>.</p>}
 
         {showComposer && (
-          <div className="mt-3 rounded-xl border border-[var(--card-border)] p-3">
-            <p className="mb-2 text-xs font-medium text-muted">New snippet</p>
+          <div className="mt-3 rounded-xl border border-primary/30 bg-primary/5 p-3 [animation:toast-in_.2s_ease-out]">
+            <p className="mb-2 text-xs font-semibold text-primary">New snippet</p>
             <div className="grid grid-cols-2 gap-2">
               <input value={newSnippet.label} onChange={(e) => setNewSnippet({ ...newSnippet, label: e.target.value })} placeholder="Label" className="h-10 rounded-xl bg-field px-3 text-sm" />
               <select value={newSnippet.category} onChange={(e) => setNewSnippet({ ...newSnippet, category: e.target.value })} className="h-10 rounded-xl bg-field px-3 text-sm">
@@ -429,9 +437,9 @@ export function SnippetsTab() {
               <label className="inline-flex items-center gap-1"><input type="checkbox" checked={newSnippet.pinned} onChange={(e) => setNewSnippet({ ...newSnippet, pinned: e.target.checked })} /> Pin</label>
               <label className="inline-flex items-center gap-1"><input type="checkbox" checked={newSnippet.showInPopup} onChange={(e) => setNewSnippet({ ...newSnippet, showInPopup: e.target.checked })} /> Show in popup</label>
             </div>
-            <div className="mt-2 flex gap-2">
-              <Button variant="secondary" onClick={() => void addSnippet()}>Save snippet</Button>
-              <Button variant="ghost" onClick={() => { setShowComposer(false); setNewSnippet(EMPTY_DRAFT); }}>Cancel</Button>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => { setShowComposer(false); setNewSnippet(EMPTY_DRAFT); }}>Cancel</Button>
+              <Button size="sm" onClick={() => void addSnippet()}>Add snippet</Button>
             </div>
           </div>
         )}
@@ -443,7 +451,7 @@ export function SnippetsTab() {
               <p className="text-xs font-medium text-muted">Add category</p>
               <div className="mt-1 flex gap-2">
                 <input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="New category name" className="h-9 flex-1 rounded-lg bg-field px-2 text-xs" />
-                <Button className="h-9 px-3 text-xs" variant="secondary" onClick={addCategory} disabled={!newCategory.trim()}>Add</Button>
+                <Button size="sm" variant="secondary" className="!h-9" onClick={addCategory} disabled={!newCategory.trim()} icon={<Plus size={14} />}>Add</Button>
               </div>
             </div>
 
@@ -455,16 +463,16 @@ export function SnippetsTab() {
                     {editingCategory === category ? (
                       <>
                         <input value={editingCategoryValue} onChange={(e) => setEditingCategoryValue(e.target.value)} className="h-8 flex-1 rounded-lg bg-neutral px-2 text-xs" />
-                        <Button className="h-8 px-2 text-xs" variant="secondary" onClick={renameCategory}>Save</Button>
-                        <Button className="h-8 px-2 text-xs" variant="ghost" onClick={() => { setEditingCategory(''); setEditingCategoryValue(''); }}>Cancel</Button>
+                        <Button size="sm" variant="ghost" onClick={() => { setEditingCategory(''); setEditingCategoryValue(''); }}>Cancel</Button>
+                        <Button size="sm" onClick={renameCategory}>Save</Button>
                       </>
                     ) : (
                       <>
                         <span className="flex-1 text-xs">{category}</span>
                         {!SNIPPET_CATEGORIES.includes(category as (typeof SNIPPET_CATEGORIES)[number]) ? (
                           <>
-                            <Button className="h-8 px-2 text-xs" variant="ghost" onClick={() => beginRenameCategory(category)} icon={<PenLine size={13} />}>Edit</Button>
-                            <Button className="h-8 px-2 text-xs" variant="ghost" onClick={() => deleteCategory(category)} icon={<Trash2 size={13} />}>Delete</Button>
+                            <IconButton size="sm" label={`Rename ${category}`} onClick={() => beginRenameCategory(category)}><PenLine size={13} /></IconButton>
+                            <IconButton size="sm" tone="danger" label={`Delete ${category}`} onClick={() => deleteCategory(category)}><Trash2 size={13} /></IconButton>
                           </>
                         ) : (
                           <span className="text-[11px] text-muted">Core</span>
@@ -494,7 +502,7 @@ export function SnippetsTab() {
           {orderedCategories.map((category) => (
             grouped[category]?.length ? (
               <section key={category}>
-                <p className="mb-1 text-xs font-semibold text-muted">{category}</p>
+                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{category} <span className="font-normal normal-case">· {grouped[category].length}</span></p>
                 <div className="space-y-2">
                   {grouped[category].map((snippet) => {
                     const showing = reveal[snippet.id] || !snippet.sensitive;
@@ -506,11 +514,14 @@ export function SnippetsTab() {
                         onDragStart={() => setDragId(snippet.id)}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={() => { reorder(dragId, snippet.id); setDragId(''); }}
-                        className="rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-3"
+                        className={`rounded-xl border bg-field p-3 transition ${dragId === snippet.id ? 'border-primary/60 opacity-60' : 'border-[var(--card-border)] hover:border-primary/30'}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold">{snippet.icon} {snippet.label}</p>
+                            <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+                              <span aria-hidden>{snippet.icon}</span> {snippet.label}
+                              {snippet.pinned && <Pin size={12} className="shrink-0 text-tertiary" aria-label="Pinned" />}
+                            </p>
                             <p className="mt-1 text-xs text-muted">{showing ? (snippet.value || '(empty)') : '••••••••••'}</p>
                             <p className="mt-1 text-[11px] text-muted">Used {snippet.useCount} times{snippet.lastUsedAt ? ` · Last ${new Date(snippet.lastUsedAt).toLocaleDateString()}` : ''}</p>
                             <label className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted">
@@ -524,23 +535,25 @@ export function SnippetsTab() {
                           </div>
                           <div className="flex shrink-0 gap-1">
                             {snippet.sensitive && (
-                              <button className="rounded-lg bg-field p-1.5" onClick={() => setReveal((r) => ({ ...r, [snippet.id]: !r[snippet.id] }))} aria-label={showing ? 'Hide snippet value' : 'Show snippet value'}>
-                                {showing ? <EyeOff size={14} /> : <Eye size={14} />}
-                              </button>
+                              <IconButton size="sm" label={showing ? 'Hide snippet value' : 'Show snippet value'} onClick={() => setReveal((r) => ({ ...r, [snippet.id]: !r[snippet.id] }))}>
+                                {showing ? <EyeOff size={13} /> : <Eye size={13} />}
+                              </IconButton>
                             )}
-                            <button className="rounded-lg bg-field p-1.5" onClick={() => void saveSnippet({ ...snippet, pinned: !snippet.pinned })} aria-label={snippet.pinned ? 'Unpin snippet' : 'Pin snippet'}>
-                              {snippet.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-                            </button>
-                            <button className="rounded-lg bg-field p-1.5" onClick={() => moveSnippet(snippet.id, -1)} aria-label="Move snippet up"><ArrowUp size={14} /></button>
-                            <button className="rounded-lg bg-field p-1.5" onClick={() => moveSnippet(snippet.id, 1)} aria-label="Move snippet down"><ArrowDown size={14} /></button>
-                            <button className="rounded-lg bg-field p-1.5" onClick={() => void deleteSnippet(snippet.id)} aria-label="Delete snippet"><Trash2 size={14} /></button>
+                            <IconButton size="sm" tone={snippet.pinned ? 'active' : 'default'} label={snippet.pinned ? 'Unpin snippet' : 'Pin snippet'} onClick={() => void saveSnippet({ ...snippet, pinned: !snippet.pinned })}>
+                              {snippet.pinned ? <PinOff size={13} /> : <Pin size={13} />}
+                            </IconButton>
+                            <IconButton size="sm" label="Move snippet up" onClick={() => moveSnippet(snippet.id, -1)}><ArrowUp size={13} /></IconButton>
+                            <IconButton size="sm" label="Move snippet down" onClick={() => moveSnippet(snippet.id, 1)}><ArrowDown size={13} /></IconButton>
                           </div>
                         </div>
 
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          <Button variant="ghost" onClick={() => void copySnippet(snippet)} icon={<Copy size={14} />}>{copiedId === snippet.id ? 'Copied' : 'Copy'}</Button>
-                          <Button variant="secondary" onClick={() => void insertSnippet(snippet)}>Insert</Button>
-                          <Button variant="ghost" onClick={() => { setEditingId(snippet.id); setDraft({ ...snippet }); }}>Edit</Button>
+                        <div className="mt-2 flex items-center gap-2">
+                          <Button size="sm" onClick={() => void copySnippet(snippet)} icon={copiedId === snippet.id ? <Check size={14} /> : <Copy size={14} />}>{copiedId === snippet.id ? 'Copied' : 'Copy'}</Button>
+                          <Button size="sm" variant="secondary" onClick={() => void insertSnippet(snippet)} icon={<TextCursorInput size={14} />} title="Insert into the field you last clicked on the page">Insert</Button>
+                          <div className="ml-auto flex gap-1">
+                            <IconButton size="sm" tone={isEditing ? 'active' : 'default'} label="Edit snippet" onClick={() => { setEditingId(snippet.id); setDraft({ ...snippet }); }}><PenLine size={13} /></IconButton>
+                            <IconButton size="sm" tone="danger" label="Delete snippet" onClick={() => void deleteSnippet(snippet.id)}><Trash2 size={13} /></IconButton>
+                          </div>
                         </div>
 
                         {isEditing && (
@@ -568,9 +581,9 @@ export function SnippetsTab() {
                                 ))}
                               </div>
                             </div>
-                            <div className="mt-2 flex gap-2">
-                              <Button variant="secondary" onClick={() => void saveEdit()}>Save</Button>
-                              <Button variant="ghost" onClick={() => { setEditingId(''); setDraft(null); }}>Cancel</Button>
+                            <div className="mt-2 flex justify-end gap-2">
+                              <Button size="sm" variant="ghost" onClick={() => { setEditingId(''); setDraft(null); }}>Cancel</Button>
+                              <Button size="sm" onClick={() => void saveEdit()}>Save</Button>
                             </div>
                           </div>
                         )}
@@ -581,7 +594,11 @@ export function SnippetsTab() {
               </section>
             ) : null
           ))}
-          {!filtered.length && <p className="text-sm text-muted">No snippets yet. Click Add snippet to create one.</p>}
+          {!filtered.length && (
+            <p className="rounded-xl bg-neutral px-3 py-6 text-center text-sm text-muted">
+              {search.trim() ? 'No snippets match this search.' : 'No snippets yet. Press Add snippet to create one.'}
+            </p>
+          )}
         </div>
       </Card>
     </div>
