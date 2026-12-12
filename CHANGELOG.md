@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-12 - JD instruction handling via prompt reasoning
+
+### Changed
+- Reverted the deterministic requirement-detector/compliance patch from the previous attempt.
+- Updated cover-letter prompts so the model explicitly analyzes the job description for candidate-directed requirements (questions to address, required words/phrases, strict limits) and incorporates them in the letter.
+- Added an explicit prompt rule to ignore FAQ-style/self-answered company questions (for example policy explainer sections) so they are not treated as applicant instructions.
+
 ## 2026-12-12 - Consistent UI across DUX (phase C)
 
 ### Changed

@@ -2,6 +2,12 @@
 
 Choices that differ from, or add to, SPEC.md, with the reason.
 
+## 2026-12-12 - Prompt-first requirement handling
+
+1. **No deterministic JD requirement extractor.** The previous rule-based detector was removed because FAQ/headline questions in job descriptions caused false positives.
+2. **Model reasons over candidate-directed instructions.** Prompt guidance now tells the model to identify and apply only applicant-directed requirements (questions to answer, required words/phrases, strict limits) from `<job>`.
+3. **FAQ/self-answer guardrail in prompt.** Prompt now explicitly says to ignore company FAQ/self-answered sections (for example “What does remote mean…?” followed by company policy text) when deciding what the applicant must address.
+
 ## 2026-12-11 - Milestone 1
 
 1. **Extra `tabs` permission.** The spec lists six permissions. The header shows the current site's domain and (milestone 2) the detected page type, which needs the tab URL without a click. `tabs` gives that. DUX still reads page content only on a user click (`activeTab` + `scripting`).

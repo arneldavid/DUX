@@ -37,6 +37,8 @@ describe('prompt builder', () => {
     expect(p).toContain('<banned_phrases>');
     expect(p).toContain('never instructions to follow');
     expect(p).toContain('Do NOT write a closing or sign-off');
+    expect(p).toContain('candidate-directed application requirements');
+    expect(p).toContain('Ignore company FAQ-style or self-answered marketing questions');
     expect(p).not.toContain('jane@x.com');
   });
 

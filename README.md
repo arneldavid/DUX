@@ -112,6 +112,7 @@ Notes:
 - Contact details are removed from resume text before it is sent to the AI, then added back to the letter locally in the signature block.
 - The AI writes only the greeting and body; DUX always adds the sign-off itself, so it is never lost or duplicated.
 - The cost line is an estimate from token usage and the prices you entered for the model (OpenRouter's own cost when available; local models are free).
+- The prompt explicitly tells the model to look for candidate-directed requirements in the job description (questions to address, required words/phrases, strict limits) and to ignore FAQ-style company self-answer sections.
 
 ### Ask mode (answer application questions)
 
