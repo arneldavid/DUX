@@ -89,6 +89,11 @@ Good to know:
 - **Allowing a site.** Browsers only let an extension read a page it has permission for. If DUX says it isn't allowed to read the page, press **Allow DUX on <site>** and accept the browser's prompt; DUX then captures straight away. The permission is per site and you can remove it any time in the extension's details page. DUX still reads a page only when you press Capture, including on LinkedIn.
 - Capture is disabled, with a hint, on browser pages, the Web Store, PDFs and LinkedIn pages that are not a job or a profile.
 - Your edits are kept while you switch tabs or close the panel. **New application** clears them.
+- **Job description** is an editable box: trim the captured text, fix it, or replace it. It's exactly what the AI reads.
+
+### Jobs outside LinkedIn (manual entry)
+
+DUX is built around LinkedIn, but you can use it for any job. In card 1, skip Capture and type the role, company, location, job page URL and company website, then paste the job description. Everything else (research, letters, revisions, Save to tracker) works the same way. Saving again updates the same tracker entry, even without a job URL.
 - If LinkedIn changes its layout and a field shows *not found*, fill it in by hand; the main text is still captured. Selector editing in Settings comes in a later milestone.
 
 ## Generating letters (milestone 3 core)
@@ -99,7 +104,8 @@ Good to know:
 4. Default max-character target is **800** (change it if needed). The limit includes the greeting and sign-off.
 5. In card 5 (**Result**), edit as needed, then copy.
 6. Use **Revision request** to change the current letter, for example "make paragraph 2 more specific" or "don't mention the location". The revision edits the letter you have instead of writing a new one, keeps everything you didn't ask to change, and always keeps the greeting and your sign-off.
-7. **Include sign-off** adds or removes your sign-off block (sign-off, name, email, phone from My profile) right away, without calling the AI.
+7. **History** (under the letter) keeps your last 5 results, from generating and revising. Press **Undo** to go back one step, or **Restore** on any entry. Restoring never deletes anything, so you can switch back and forth.
+8. **Include sign-off** adds or removes your sign-off block (sign-off, name, email, phone from My profile) right away, without calling the AI.
 
 Notes:
 - Contact details are removed from resume text before it is sent to the AI, then added back to the letter locally in the signature block.

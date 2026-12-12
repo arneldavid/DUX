@@ -1,4 +1,4 @@
-import type { WriteDraft } from '../capture/draft';
+import { jobDescriptionOf, jobUrlOf, type WriteDraft } from '../capture/draft';
 import { nowIso, newId } from '../../shared/utils';
 import { ApplicationSchema, STATUSES, type Application } from '../../storage/schema';
 
@@ -11,11 +11,11 @@ export function makeApplicationFromDraft(draft: WriteDraft): Application {
     company: draft.jobForm.company || '(Unknown company)',
     roleTitle: draft.jobForm.roleTitle || '(Unknown role)',
     status: draft.letterText ? 'Drafting' : 'Saved',
-    jobUrl: draft.job?.url ?? '',
-    source: detectSource(draft.job?.url ?? ''),
+    jobUrl: jobUrlOf(draft),
+    source: detectSource(jobUrlOf(draft)),
     location: draft.jobForm.location,
     workType: draft.jobForm.workType || undefined,
-    jobDescription: draft.job?.mainText ?? '',
+    jobDescription: jobDescriptionOf(draft),
     recruiterName: draft.recruiterForm.name,
     recruiterTitle: draft.recruiterForm.title,
     recruiterProfileUrl: draft.recruiterForm.profileUrl,

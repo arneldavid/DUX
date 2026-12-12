@@ -1,9 +1,7 @@
-﻿import { useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import type { CaptureResult, FieldSource } from '../../../features/capture/types';
+import type { FieldSource } from '../../../features/capture/types';
 import { Tag } from '../../../ui/components';
 
-const SOURCE_LABEL: Record<FieldSource, string> = {
+export const SOURCE_LABEL: Record<FieldSource, string> = {
   selector: 'from the page',
   layout: 'from the page layout',
   structured: 'from page data',
@@ -28,31 +26,6 @@ export function FieldRow({
         <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={3} className={`${cls} py-2`} />
       ) : (
         <input id={id} value={value} onChange={(e) => onChange(e.target.value)} className={`${cls} h-10`} />
-      )}
-    </div>
-  );
-}
-
-/** Collapsible preview of the captured text. */
-export function TextPreview({ capture }: { capture: CaptureResult }) {
-  const [open, setOpen] = useState(false);
-  const words = capture.mainText ? capture.mainText.split(/\s+/).length : 0;
-  return (
-    <div>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between rounded-xl bg-neutral px-3 py-2 text-left text-xs font-medium"
-      >
-        <span>
-          Captured text · {words.toLocaleString()} words · {SOURCE_LABEL[capture.mainTextSource]}
-        </span>
-        {open ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
-      </button>
-      {open && (
-        <pre className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl bg-field p-3 font-mono text-xs">
-          {capture.mainText || 'Nothing found.'}
-        </pre>
       )}
     </div>
   );

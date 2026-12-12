@@ -92,3 +92,9 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 10. **Reasoning text from local models is removed.** Some open models print `<think>…</think>` before the answer; DUX strips it.
 11. **Cover letter in the tracker table and CSV.** Requested by the user; mirrors the Job description column. CSV import now follows RFC 4180 so multi-line letters round-trip.
 
+## 2026-12-12 - Manual job entry and letter history
+
+1. **Manual job entry.** Requested by the user so DUX also works outside LinkedIn. The job fields are always visible; capture just fills them. LinkedIn rules (spec section 3) are unchanged: typing never touches any page.
+2. **Editable job description stored on the draft.** `jobForm.description` holds the text the AI reads. It is unset in drafts saved before this change, and then DUX falls back to the captured text, so old drafts behave as before without a schema version bump. `jobForm.jobUrl` works the same way.
+3. **Tracker matching by saved ID.** Hand-typed jobs may have no URL, so the draft remembers the application ID it was saved to (`savedApplicationId`) and matches on that first, then on the job URL.
+4. **History of 5.** The draft's `letterVersions` keeps only the newest 5 results. Restore/Undo copies an earlier text back as the current letter and keeps the history, so it works like undo and redo. Hand edits in the result box are not separate history entries.

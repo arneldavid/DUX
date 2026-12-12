@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-12 - Manual job entry and letter history
+
+### Added
+- Write card 1 always shows the job fields, so you can type a job by hand (for sites other than LinkedIn) and generate a letter without capturing.
+- **Job description** is now an editable text box (it replaces the read-only "Captured text" preview), with a word count, an "edited" note and **Reset to captured text**.
+- **Job page URL** field, filled by capture or typed by hand; it's saved to the tracker.
+- **History** under the letter: the last 5 results (generate and revisions), with **Undo** and **Restore**.
+
+### Changed
+- Save to tracker remembers which application the draft was saved to, so hand-typed jobs without a URL update the same entry instead of creating duplicates. Recapturing a different job page starts a new entry.
+- Letter version history is capped at 5 (older entries are dropped).
+
 ## 2026-12-12 - Multiple AI providers, better revisions, cover letter column
 
 ### Added

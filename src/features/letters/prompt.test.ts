@@ -50,6 +50,16 @@ describe('prompt builder', () => {
     expect(p).toContain('name: Sam');
   });
 
+  it('sends the edited job description, not the original capture', () => {
+    const d = WriteDraftSchema.parse({
+      job: { pageType: 'generic', adapterId: 'generic', url: 'https://x', pageTitle: 'x', mainText: 'Cookie banner noise', mainTextSource: 'fallback', truncated: false, links: [], fields: {}, closed: false, warnings: [] },
+      jobForm: { description: 'Build React apps' },
+    });
+    const p = buildLetterUserPrompt(d, options);
+    expect(p).toContain('Build React apps');
+    expect(p).not.toContain('Cookie banner noise');
+  });
+
   it('revision prompt carries the current letter and the request in separate tags', () => {
     const p = buildRevisionUserPrompt(WriteDraftSchema.parse({}), options, 'Dear Sam,\n\nBody', 'Remove the location');
     expect(p).toMatch(/<current_letter>\nDear Sam,\n\nBody\n<\/current_letter>/);

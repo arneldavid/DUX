@@ -1,5 +1,5 @@
 import type { Profile } from '../../storage/schema';
-import type { WriteDraft } from '../capture/draft';
+import { jobDescriptionOf, type WriteDraft } from '../capture/draft';
 import type { LetterOptions } from './types';
 import { DEFAULT_LETTER_MAX_CHARS, LENGTH_WORDS } from './types';
 
@@ -115,7 +115,7 @@ function contextBlocks(draft: WriteDraft): string[] {
     `company: ${draft.jobForm.company || '(unknown)'}`,
     `location: ${draft.jobForm.location || '(unknown)'}`,
     `work_type: ${draft.jobForm.workType || '(unknown)'}`,
-    `description:\n${draft.job?.mainText || '(no description captured)'}`,
+    `description:\n${jobDescriptionOf(draft).trim() || '(no description provided)'}`,
     '</job>',
     '<recruiter>',
     `name: ${draft.recruiterForm.name || '(unknown)'}`,

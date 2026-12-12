@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Crosshair, RefreshCw, RotateCcw, Sparkles, UserRound } from 'lucide-react';
+import { Copy, Crosshair, History, RefreshCw, RotateCcw, Sparkles, Undo2, UserRound } from 'lucide-react';
 import { send } from '../../../messaging/client';
 import { toDuxError } from '../../../shared/errors';
 import { requestSiteAccess } from '../siteAccess';
 import { captureHint } from '../../../features/capture/pageInfo';
-import { WriteDraftSchema, type WriteDraft } from '../../../features/capture/draft';
+import { MAX_LETTER_HISTORY, WriteDraftSchema, jobDescriptionOf, jobUrlOf, pushLetterVersion, type WriteDraft } from '../../../features/capture/draft';
 import type { CaptureKind } from '../../../features/capture/types';
 import { STORAGE_KEYS } from '../../../shared/constants';
-import { listModelOptions, resolveModel } from '../../../shared/models';
+import { findModel, listModelOptions, resolveModel } from '../../../shared/models';
 import { PROVIDERS, PROVIDER_INFO } from '../../../shared/providers';
 import type { Settings } from '../../../storage/schema';
 import { Button, Card, Toggle, useToast } from '../../../ui/components';
 import type { PageInfo } from '../usePageInfo';
-import { FieldRow, TextPreview, Warnings } from './CapturePreview';
+import { FieldRow, SOURCE_LABEL, Warnings } from './CapturePreview';
 
 const WORK_OPTIONS = ['', 'Remote', 'Hybrid', 'On-site'] as const;
 const EMPTY: WriteDraft = WriteDraftSchema.parse({});
@@ -43,7 +43,11 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
 
   useEffect(() => {
     void send('draft.get').then((d) => {
-      const fixed = (d.letterOptions.maxChars ?? 0) <= 0 ? { ...d, letterOptions: { ...d.letterOptions, maxChars: 800 } } : d;
+      const fixed = {
+        ...d,
+        letterOptions: (d.letterOptions.maxChars ?? 0) <= 0 ? { ...d.letterOptions, maxChars: 800 } : d.letterOptions,
+        letterVersions: d.letterVersions.slice(-MAX_LETTER_HISTORY),
+      };
       setDraft(fixed);
       void send('draft.save', fixed).catch(() => {});
     }).finally(() => setLoaded(true));
@@ -99,7 +103,11 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             workType: (f.workType?.value ?? '') as WriteDraft['jobForm']['workType'],
             companyWebsite: f.companyWebsite?.value || page?.companyWebsite || '',
             companyProfileUrl: f.companyLink?.value || '',
+            description: res.mainText,
+            jobUrl: res.url,
           },
+          // A different job page is a different application.
+          savedApplicationId: res.url === jobUrlOf(draft) ? draft.savedApplicationId : '',
           recruiterForm: {
             name: f.recruiterName?.value || draft.recruiterForm.name,
             title: f.recruiterTitle?.value || draft.recruiterForm.title,
@@ -145,8 +153,8 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   }
 
   async function generateLetter() {
-    if (!draft.job?.mainText && !draft.jobForm.roleTitle && !draft.jobForm.company) {
-      toast('Capture a job first so DUX has context.', 'error');
+    if (!jobDescriptionOf(draft).trim() && !draft.jobForm.roleTitle.trim() && !draft.jobForm.company.trim()) {
+      toast('Capture a job or type the job details and description first.', 'error');
       return;
     }
     setLetterBusy('generate');
@@ -158,7 +166,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           letterText: res.text,
           shortMessage: '',
           letterUsage: res.usage,
-          letterVersions: [...draft.letterVersions, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, model: res.model, action: 'generate' } }],
+          letterVersions: pushLetterVersion(draft, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, model: res.model, action: 'generate' } }),
         });
       });
     } catch (e) {
@@ -183,7 +191,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           letterText: res.text,
           shortMessage: '',
           letterUsage: res.usage,
-          letterVersions: [...draft.letterVersions, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, model: res.model, action: 'revise', instruction } }],
+          letterVersions: pushLetterVersion(draft, { text: res.text, model: res.model, createdAt: res.createdAt, settings: { ...draft.letterOptions, model: res.model, action: 'revise', instruction } }),
         });
       });
       setRevisionInstruction('');
@@ -210,6 +218,15 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
     }
   }
 
+  /** Puts an earlier result back as the current letter. History itself is kept, so you can move back and forth. */
+  function restoreVersion(index: number) {
+    const v = draft.letterVersions[index];
+    if (!v) return;
+    setDisplayLetter(v.text);
+    update({ ...draft, letterText: v.text, shortMessage: '' });
+    toast('Earlier version restored.');
+  }
+
   async function copyText(text: string) {
     await navigator.clipboard.writeText(text);
     toast('Copied.');
@@ -218,6 +235,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   async function saveToTracker() {
     try {
       const app = await send('tracker.upsertFromDraft', { draft });
+      update({ ...draft, savedApplicationId: app.id });
       toast(`Saved to tracker: ${app.company} · ${app.roleTitle}`);
     } catch (e) {
       toast(toDuxError(e).message, 'error');
@@ -260,6 +278,12 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const jobHint = page ? captureHint(page.pageType, 'job') : 'Checking this page…';
   const recHint = page ? captureHint(page.pageType, 'recruiter') : 'Checking this page…';
   const { job, recruiter, jobForm, recruiterForm } = draft;
+  const jobDescription = jobDescriptionOf(draft);
+  const jobWords = jobDescription.trim() ? jobDescription.trim().split(/\s+/).length : 0;
+  const hasJobContent = !!(job || recruiter || jobForm.roleTitle || jobForm.company || jobDescription.trim() || draft.letterText);
+  const history = draft.letterVersions.map((v, i) => ({ v, i })).reverse();
+  const currentIndex = draft.letterVersions.map((v) => v.text).lastIndexOf(draft.letterText);
+  const undoTarget = currentIndex > 0 ? currentIndex - 1 : currentIndex === -1 && draft.letterVersions.length ? draft.letterVersions.length - 1 : -1;
   const modelOptions = settings ? listModelOptions(settings.ai).filter((o) => o.config.id.trim()) : [];
   const selectedModel = settings ? resolveModel(settings.ai, draft.letterOptions.model, settings.defaultModel) : undefined;
   const onCompanySite = !!(page?.url && draft.jobForm.companyWebsite && sameCompanySite(page.url, draft.jobForm.companyWebsite));
@@ -272,7 +296,7 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           <Button onClick={() => capture('job')} disabled={!!jobHint || busy !== null} icon={job ? <RefreshCw size={18} /> : <Crosshair size={18} />}>
             {busy === 'job' ? 'Capturing…' : job ? 'Recapture' : 'Capture job'}
           </Button>
-          {(job || recruiter) && (
+          {hasJobContent && (
             <Button variant="ghost" icon={<RotateCcw size={18} />} onClick={() => { update(EMPTY); setError(null); toast('Started a new application.'); }}>
               New application
             </Button>
@@ -290,28 +314,58 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
           </div>
         )}
 
-        {job && (
-          <div className="mt-4 flex flex-col gap-3">
-            <Warnings items={job.warnings} />
-            <FieldRow label="Role" value={jobForm.roleTitle} source={job.fields.roleTitle?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, roleTitle: v } })} />
-            <FieldRow label="Company" value={jobForm.company} source={job.fields.company?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, company: v } })} />
-            <FieldRow label="Location" value={jobForm.location} source={job.fields.location?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, location: v } })} />
-            <div>
-              <label htmlFor="f-work-type" className="mb-1 block text-xs font-medium text-muted">Work type</label>
-              <select
-                id="f-work-type"
-                value={jobForm.workType}
-                onChange={(e) => update({ ...draft, jobForm: { ...jobForm, workType: e.target.value as typeof jobForm.workType } })}
-                className="h-10 w-full rounded-xl bg-field px-3 text-sm"
-              >
-                {WORK_OPTIONS.map((o) => <option key={o} value={o}>{o || 'Not set'}</option>)}
-              </select>
-            </div>
-            <FieldRow label="Company website" value={jobForm.companyWebsite} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyWebsite: v } })} />
-            <FieldRow label="Company profile" value={jobForm.companyProfileUrl} source={job.fields.companyLink?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyProfileUrl: v } })} />
-            <TextPreview capture={job} />
+        <p className="mt-3 text-xs text-muted">
+          {job ? 'Check and edit the captured details.' : 'Not on LinkedIn or a job page? Type or paste the job details below instead.'}
+        </p>
+        <div className="mt-3 flex flex-col gap-3">
+          {job && <Warnings items={job.warnings} />}
+          <FieldRow label="Role" value={jobForm.roleTitle} source={job?.fields.roleTitle?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, roleTitle: v } })} />
+          <FieldRow label="Company" value={jobForm.company} source={job?.fields.company?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, company: v } })} />
+          <FieldRow label="Location" value={jobForm.location} source={job?.fields.location?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, location: v } })} />
+          <div>
+            <label htmlFor="f-work-type" className="mb-1 block text-xs font-medium text-muted">Work type</label>
+            <select
+              id="f-work-type"
+              value={jobForm.workType}
+              onChange={(e) => update({ ...draft, jobForm: { ...jobForm, workType: e.target.value as typeof jobForm.workType } })}
+              className="h-10 w-full rounded-xl bg-field px-3 text-sm"
+            >
+              {WORK_OPTIONS.map((o) => <option key={o} value={o}>{o || 'Not set'}</option>)}
+            </select>
           </div>
-        )}
+          <FieldRow label="Job page URL" value={jobUrlOf(draft)} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, jobUrl: v } })} />
+          <FieldRow label="Company website" value={jobForm.companyWebsite} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyWebsite: v } })} />
+          {(job || jobForm.companyProfileUrl) && (
+            <FieldRow label="Company profile" value={jobForm.companyProfileUrl} source={job?.fields.companyLink?.source} onChange={(v) => update({ ...draft, jobForm: { ...jobForm, companyProfileUrl: v } })} />
+          )}
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label htmlFor="f-job-description" className="text-xs font-medium text-muted">Job description</label>
+              <span className="text-xs text-muted">
+                {jobWords.toLocaleString()} words
+                {job && jobForm.description === undefined ? ` · ${SOURCE_LABEL[job.mainTextSource]}` : ''}
+                {job && jobForm.description !== undefined && jobForm.description !== job.mainText ? ' · edited' : ''}
+              </span>
+            </div>
+            <textarea
+              id="f-job-description"
+              rows={8}
+              value={jobDescription}
+              onChange={(e) => update({ ...draft, jobForm: { ...jobForm, description: e.target.value } })}
+              className="min-h-[120px] w-full resize-y rounded-xl bg-field px-3 py-2 text-sm"
+              placeholder="Paste the job description here. This is what the AI reads to tailor your letter."
+            />
+            {job && jobForm.description !== undefined && jobForm.description !== job.mainText && (
+              <button
+                type="button"
+                className="mt-1 text-xs text-primary hover:underline"
+                onClick={() => update({ ...draft, jobForm: { ...jobForm, description: job.mainText } })}
+              >
+                Reset to captured text
+              </button>
+            )}
+          </div>
+        </div>
       </Card>
 
       <Card title="2. Extra details (optional)">
@@ -500,6 +554,47 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             />
           </div>
         </div>
+        {draft.letterVersions.length > 0 && (
+          <details className="mt-3 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2">
+            <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-muted">
+              <span className="inline-flex items-center gap-1.5"><History size={14} aria-hidden /> History ({draft.letterVersions.length}/{MAX_LETTER_HISTORY})</span>
+              <Button
+                className="h-7 px-3 text-xs"
+                variant="ghost"
+                icon={<Undo2 size={14} />}
+                disabled={undoTarget < 0 || letterBusy !== null}
+                onClick={(e) => { e.preventDefault(); restoreVersion(undoTarget); }}
+              >
+                Undo
+              </Button>
+            </summary>
+            <ol className="mt-2 flex flex-col gap-2">
+              {history.map(({ v, i }) => {
+                const s = v.settings as { action?: string; instruction?: string };
+                const isCurrent = i === currentIndex;
+                const label = s.action === 'revise' ? `Revision: ${s.instruction ?? ''}` : 'Generated';
+                return (
+                  <li key={`${v.createdAt}-${i}`} className={`rounded-lg border px-2 py-1.5 ${isCurrent ? 'border-primary bg-primary/10' : 'border-[var(--card-border)] bg-field'}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium" title={label}>{label}</p>
+                        <p className="text-xs text-muted">
+                          {new Date(v.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {' · '}{(settings && findModel(settings.ai, v.model)?.name) || v.model.split(':').slice(1).join(':') || v.model}
+                          {' · '}{v.text.length.toLocaleString()} chars
+                        </p>
+                      </div>
+                      {isCurrent
+                        ? <span className="shrink-0 text-xs font-medium text-primary">Current</span>
+                        : <Button className="h-7 shrink-0 px-3 text-xs" variant="secondary" disabled={letterBusy !== null} onClick={() => restoreVersion(i)}>Restore</Button>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="mt-2 text-xs text-muted">Keeps your last {MAX_LETTER_HISTORY} results. Restoring doesn't delete anything.</p>
+          </details>
+        )}
         <div className="mt-3">
           <label htmlFor="revision" className="mb-1 block text-xs font-medium text-muted">Revision request (optional)</label>
           <div className="flex flex-col gap-2">

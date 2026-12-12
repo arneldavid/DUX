@@ -13,8 +13,17 @@ export const WriteDraftSchema = z.object({
       workType: z.enum([...WORK_TYPES, '']).default(''),
       companyWebsite: z.string().default(''),
       companyProfileUrl: z.string().default(''),
+      /**
+       * The job description used for the letter: captured text, edited or typed by hand.
+       * Undefined only in drafts saved before it existed; read it with jobDescriptionOf().
+       */
+      description: z.string().optional(),
+      /** Job page address. Filled by capture, or typed by hand for jobs found elsewhere. */
+      jobUrl: z.string().optional(),
     })
     .prefault({}),
+  /** Tracker application this draft was last saved to, so saving again updates it instead of adding a duplicate. */
+  savedApplicationId: z.string().default(''),
   recruiter: CaptureResultSchema.nullable().default(null),
   /** A captured LinkedIn company page. */
   companyPage: CaptureResultSchema.nullable().default(null),
@@ -43,5 +52,16 @@ export const WriteDraftSchema = z.object({
   letterVersions: z.array(LetterVersionSchema).default([]),
 });
 export type WriteDraft = z.infer<typeof WriteDraftSchema>;
+
+/** Letter results kept in the Write tab's history (generate + revisions). */
+export const MAX_LETTER_HISTORY = 5;
+
+export const jobDescriptionOf = (d: WriteDraft): string => d.jobForm.description ?? d.job?.mainText ?? '';
+export const jobUrlOf = (d: WriteDraft): string => (d.jobForm.jobUrl ?? d.job?.url ?? '').trim();
+
+/** Adds a letter result to the history, keeping only the newest MAX_LETTER_HISTORY entries. */
+export function pushLetterVersion(d: WriteDraft, v: WriteDraft['letterVersions'][number]): WriteDraft['letterVersions'] {
+  return [...d.letterVersions, v].slice(-MAX_LETTER_HISTORY);
+}
 
 

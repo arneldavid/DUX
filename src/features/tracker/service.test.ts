@@ -36,6 +36,14 @@ describe('tracker service', () => {
     expect(rows[1]?.company).toBe('Beta');
   });
 
+  it('uses a hand-typed job description and URL', () => {
+    const draft = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev', description: 'Typed JD', jobUrl: 'https://jobs.acme.com/1' } });
+    const app = makeApplicationFromDraft(draft);
+    expect(app.jobDescription).toBe('Typed JD');
+    expect(app.jobUrl).toBe('https://jobs.acme.com/1');
+    expect(app.source).toBe('Company site');
+  });
+
   it('builds dashboard counts', () => {
     const d = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev' } });
     const a = makeApplicationFromDraft(d);

@@ -9,7 +9,7 @@ import { chromeKv } from '../storage/kv';
 import { localApplications, localProfile, localSecrets, localSettings, localSnippets } from '../storage/repositories/local';
 import { STORAGE_KEYS } from '../shared/constants';
 import { readVersioned, writeVersioned } from '../storage/versioned';
-import { WriteDraftSchema } from '../features/capture/draft';
+import { WriteDraftSchema, jobUrlOf } from '../features/capture/draft';
 import { DuxError } from '../shared/errors';
 import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../features/capture/service';
 import { generateLetter, reviseLetter, shortMessage } from '../features/letters/service';
@@ -239,7 +239,10 @@ export default defineBackground(() => {
     },
     'tracker.upsertFromDraft': async ({ draft }) => {
       const list = await applications.list();
-      const existing = draft.job?.url ? list.find((a) => a.jobUrl === draft.job?.url) : undefined;
+      // Same draft saved before (works for hand-typed jobs without a URL), otherwise the same job page.
+      const url = jobUrlOf(draft);
+      const existing = (draft.savedApplicationId ? list.find((a) => a.id === draft.savedApplicationId) : undefined)
+        ?? (url ? list.find((a) => a.jobUrl === url) : undefined);
       const base = makeApplicationFromDraft(draft);
       const app: Application = existing
         ? {

@@ -338,11 +338,11 @@ Primary buttons use a left-to-right gradient from primary to secondary. Provide 
 
 **Write tab (the main flow), as a vertical stepper of cards:**
 
-1. **Job post card:** Capture this page button. After capture, shows role, company, location and source as editable fields, with a collapsible preview of the description and a Recapture button.
+1. **Job post card:** Capture this page button, plus always-visible editable fields (role, company, location, work type, job page URL, company website) and an editable job description, so a job from any site can be typed or pasted by hand. Capture fills them; a Recapture button and "Reset to captured text" are available.
 2. **Recruiter or company page card (optional):** text explaining the user should open the recruiter’s profile or the company’s LinkedIn page themselves, then press the button (Capture recruiter or Capture company page, chosen from the page type). A recruiter capture shows name, title and profile URL, editable. A company-page capture shows name, tagline, size and website and fills the job card's company and website when empty. Also a manual entry option.
 3. **Company card (optional):** company website field (pre-filled when detected), Research company button, and the saved summary once done, with a Refresh button.
 4. **Generate card:** tone chips (Professional, Warm, Confident, Concise), length slider (Short, Standard, Detailed), model selector, an optional What to emphasise text box, and the primary Generate cover letter button showing an estimated cost.
-5. **Result card:** the streaming letter in an editable text area with word count; Copy (primary), Regenerate, refinement chips, Short message version, version history dropdown, and Save to tracker. If the job is already in the tracker, the button reads Update application.
+5. **Result card:** the streaming letter in an editable text area with word count; Copy (primary), Regenerate, revision request, a history of the last 5 results with Undo and Restore, and Save to tracker. If the job is already in the tracker, the button reads Update application.
 
 The Write tab remembers its state per job URL, so switching tabs or closing the panel never loses work. A New application button resets it.
 
