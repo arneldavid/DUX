@@ -356,7 +356,7 @@ export function SnippetsTab() {
 
     try {
       const airtable = await send('airtable.status');
-      if (airtable.enabled && airtable.connected) await send('airtable.saveAll');
+      if (airtable.enabled && airtable.connected) await send('airtable.sync', { mode: 'sync' });
     } catch {
       // Keep local save successful even if Airtable sync fails.
     }

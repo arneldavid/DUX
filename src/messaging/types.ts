@@ -1,6 +1,28 @@
 ﻿import type { Profile, Secrets, Snippet, Settings } from '../storage/schema';
 import type { ProviderId } from '../shared/providers';
 
+export interface AirtableStatus {
+  enabled: boolean;
+  connected: boolean;
+  /** Local changes not yet in Airtable (edits, new records, deletions, profile/settings). */
+  unsaved: number;
+  callsThisMonth: number;
+  month: string;
+  /** ISO time of the last successful sync, '' if never. */
+  lastSyncAt: string;
+}
+
+export interface SyncStats {
+  downloaded: number;
+  added: number;
+  updated: number;
+  removed: number;
+  uploaded: number;
+  deleted: number;
+  callsUsed: number;
+  callsThisMonth: number;
+}
+
 /** Which secrets are saved (true/false only). */
 export type SecretsStatus = { [K in keyof Secrets]: boolean };
 import type { WriteDraft } from '../features/capture/draft';
@@ -64,9 +86,12 @@ export interface MessageMap {
     req: { token?: string; baseId?: string; applicationsTable?: string; snippetsTable?: string; configTable?: string };
     res: { ok: boolean; missing: string[] };
   };
-  'airtable.status': { req: void; res: { enabled: boolean; connected: boolean; unsaved: number; callsThisMonth: number; month: string } };
-  'airtable.saveAll': { req: void; res: { saved: number; callsThisMonth: number } };
-  'airtable.reload': { req: { discardUnsaved?: boolean } | void; res: { loadedApplications: number; loadedSnippets: number; callsThisMonth: number } };
+  'airtable.status': { req: void; res: AirtableStatus };
+  /**
+   * Two-way sync: brings Airtable's data into DUX and sends DUX's changes (including deletions) to Airtable.
+   * mode "reload" replaces local data with Airtable's instead (unsaved local changes are dropped).
+   */
+  'airtable.sync': { req: { mode?: 'sync' | 'reload' } | void; res: SyncStats };
   'panel.mode': { req: void; res: { sidePanel: boolean } };
 }
 export type MessageType = keyof MessageMap;

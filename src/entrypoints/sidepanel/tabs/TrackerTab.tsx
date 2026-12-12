@@ -4,7 +4,7 @@ import { send } from '../../../messaging/client';
 import { nowIso } from '../../../shared/utils';
 import { type Application, STATUSES } from '../../../storage/schema';
 import { STORAGE_KEYS } from '../../../shared/constants';
-import { Button, Card, Tag, useToast } from '../../../ui/components';
+import { AirtableSyncButton, Button, Card, Tag, useToast } from '../../../ui/components';
 
 const statusTone = (s: Application['status']): 'grey' | 'primary' | 'success' | 'danger' | 'accent' => (
   s === 'Applied' ? 'primary' : s === 'Offer' ? 'success' : s === 'Rejected' || s === 'Withdrawn' ? 'danger' : s === 'Interview' ? 'accent' : 'grey'
@@ -19,17 +19,13 @@ export function TrackerTab() {
   const [dashboard, setDashboard] = useState<{ weeklyApplied: number; statusCounts: Record<Application['status'], number>; perDay: { date: string; count: number }[]; responseBySource: { source: string; total: number; responded: number; rate: number }[] } | null>(null);
   const [goal, setGoal] = useState(10);
   const [deleting, setDeleting] = useState<Application | null>(null);
-  const [airtableStatus, setAirtableStatus] = useState<{ enabled: boolean; connected: boolean; unsaved: number; callsThisMonth: number; month: string } | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
-  const refreshAirtable = async () => setAirtableStatus(await send('airtable.status'));
-
   const load = async () => {
-    const [list, dash, settings, airtable] = await Promise.all([send('tracker.list'), send('tracker.dashboard'), send('settings.get'), send('airtable.status')]);
+    const [list, dash, settings] = await Promise.all([send('tracker.list'), send('tracker.dashboard'), send('settings.get')]);
     setApps(list);
     setDashboard(dash);
     setGoal(settings.weeklyGoal || 10);
-    setAirtableStatus(airtable);
   };
 
   useEffect(() => { void load(); }, []);
@@ -37,9 +33,8 @@ export function TrackerTab() {
   useEffect(() => {
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area !== 'local') return;
-      const keys = [STORAGE_KEYS.applications, STORAGE_KEYS.snippets, STORAGE_KEYS.settings, STORAGE_KEYS.profile, 'dux:airtable-meta'];
-      if (!keys.some((key) => key in changes)) return;
-      void refreshAirtable();
+      // Applications changed elsewhere (sync, full tracker): show the latest list.
+      if (STORAGE_KEYS.applications in changes) void load();
     };
     chrome.storage.onChanged.addListener(onChanged);
     return () => chrome.storage.onChanged.removeListener(onChanged);
@@ -58,7 +53,6 @@ export function TrackerTab() {
     setApps((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
     setSelected(saved);
     setDashboard(await send('tracker.dashboard'));
-    await refreshAirtable();
   }
 
   async function saveStatus(next: Application, s: Application['status']) {
@@ -100,16 +94,6 @@ export function TrackerTab() {
     setDeleting(null);
     toast('Delete undone.');
     await load();
-  }
-
-  async function syncAirtable() {
-    try {
-      const res = await send('airtable.saveAll');
-      toast(`Airtable synced (${res.saved}).`);
-      await load();
-    } catch (e) {
-      toast((e as Error).message || 'Airtable sync failed.', 'error');
-    }
   }
 
   return (
@@ -157,12 +141,11 @@ export function TrackerTab() {
 
         <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/tracker.html') })} icon={<ExternalLink size={16} />}>Open full tracker</Button>
-          <Button variant="ghost" onClick={() => void syncAirtable()} disabled={!airtableStatus?.connected || !airtableStatus?.enabled}>Airtable Sync</Button>
           {deleting && <Button variant="ghost" onClick={() => void undoDelete()}>Undo delete</Button>}
         </div>
-        {airtableStatus && (
-          <p className="mt-2 text-xs text-muted">Unsaved: {airtableStatus.unsaved} · Calls: {airtableStatus.callsThisMonth}/1000</p>
-        )}
+        <div className="mt-3 border-t border-[var(--card-border)] pt-3">
+          <AirtableSyncButton compact onSynced={() => void load()} />
+        </div>
       </Card>
 
       {selected && (

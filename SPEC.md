@@ -250,7 +250,7 @@ DUX is the only place data is edited. Airtable is storage and backup: it receive
 
 **Unsaved-changes reminder:** a gentle reminder appears when changes have been unsaved for more than 30 minutes. An optional setting, Save when the panel closes, is off by default.
 
-**No direct edits in Airtable:** DUX assumes Airtable is not edited by hand. Changes made there appear in DUX only after a Reload, and a later Save from DUX overwrites the same fields.
+**Two-way sync:** a Sync button (Settings, Tracker tab and full tracker) downloads all three tables, merges them with the local copy and uploads only what changed in DUX, including deletions. Rows added or edited in Airtable appear in DUX; rows deleted there are removed. When the same record changed in both places, the unsent DUX edit wins. Edits made while a sync runs are kept for the next sync; rows that can't be read never delete local records. Reload from Airtable remains available to replace the local copy completely.
 
 **API call budget:** DUX counts its own Airtable calls per calendar month and shows them in Settings (for example 84 of 1,000 calls this month), with a warning at 80%. Typical use (a few saves and one reload a day) needs about 100 to 200 calls a month.
 

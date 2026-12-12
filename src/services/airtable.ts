@@ -1,8 +1,11 @@
 import { fetchWithRetry } from './http';
 import { DuxError } from '../shared/errors';
-import type { Application, Profile, Settings, Snippet } from '../storage/schema';
+import {
+  APPLIED_VIA, ApplicationSchema, SOURCES, STATUSES, SnippetSchema, WORK_TYPES,
+  type Application, type Profile, type Settings, type Snippet,
+} from '../storage/schema';
 
-type OnCall = () => Promise<void> | void;
+export type OnCall = () => Promise<void> | void;
 
 interface AirtableAuth {
   token: string;
@@ -15,9 +18,9 @@ interface AirtableTables {
   configTable: string;
 }
 
-type AirtableConfig = AirtableAuth & AirtableTables;
+export type AirtableConfig = AirtableAuth & AirtableTables;
 
-interface AirtableRecord {
+export interface AirtableRecord {
   id: string;
   fields: Record<string, unknown>;
 }
@@ -76,7 +79,7 @@ async function requestJson(
   return { res, data };
 }
 
-async function listAllRecords(cfg: AirtableAuth, table: string, onCall: OnCall): Promise<AirtableRecord[]> {
+export async function listAllRecords(cfg: AirtableAuth, table: string, onCall: OnCall): Promise<AirtableRecord[]> {
   const rows: AirtableRecord[] = [];
   let offset = '';
   do {
@@ -90,7 +93,7 @@ async function listAllRecords(cfg: AirtableAuth, table: string, onCall: OnCall):
   return rows;
 }
 
-function appToFields(app: Application): Record<string, unknown> {
+export function appToFields(app: Application): Record<string, unknown> {
   return {
     Company: app.company,
     Role: app.roleTitle,
@@ -117,7 +120,7 @@ function appToFields(app: Application): Record<string, unknown> {
   };
 }
 
-function snippetToFields(snippet: Snippet): Record<string, unknown> {
+export function snippetToFields(snippet: Snippet): Record<string, unknown> {
   return {
     Label: snippet.label,
     Value: snippet.value,
@@ -130,57 +133,109 @@ function snippetToFields(snippet: Snippet): Record<string, unknown> {
   };
 }
 
-function appFromRecord(record: AirtableRecord): Partial<Application> {
+/* ---------- Reading rows typed or edited in Airtable ---------- */
+
+const text = (v: unknown): string => {
+  if (v === null || v === undefined) return '';
+  if (Array.isArray(v)) return v.map(text).filter(Boolean).join(', ');
+  if (typeof v === 'object') return String((v as { name?: unknown }).name ?? '');
+  return String(v);
+};
+
+/** Matches a cell to one of DUX's fixed options, ignoring case and spacing ("applied " → "Applied"). */
+function pick<T extends string>(options: readonly T[], v: unknown, fallback: T): T;
+function pick<T extends string>(options: readonly T[], v: unknown, fallback: undefined): T | undefined;
+function pick<T extends string>(options: readonly T[], v: unknown, fallback: T | undefined): T | undefined {
+  const key = text(v).toLowerCase().replace(/[\s_-]+/g, '');
+  if (!key) return fallback;
+  return options.find((o) => o.toLowerCase().replace(/[\s_-]+/g, '') === key) ?? fallback;
+}
+
+/** Airtable dates come as "2026-12-01" or a full timestamp; DUX stores YYYY-MM-DD. */
+const dateOnly = (v: unknown): string | undefined => {
+  const s = text(v).trim();
+  if (!s) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString().slice(0, 10);
+};
+
+const tagsOf = (v: unknown): string[] =>
+  (Array.isArray(v) ? v.map((x) => text(x)) : text(v).split(',')).map((x) => x.trim()).filter(Boolean);
+
+/** Rows created in Airtable have no Local ID; their record ID is stable, so it becomes the local ID. */
+const localIdOf = (r: AirtableRecord): string => text(r.fields['Local ID']).trim() || r.id;
+
+/** A complete, valid Application from an Airtable row, or null when the row is empty. */
+export function appFromRecord(record: AirtableRecord, now = new Date().toISOString()): Application | null {
   const f = record.fields;
-  return {
-    id: String(f['Local ID'] ?? crypto.randomUUID()),
-    company: String(f.Company ?? ''),
-    roleTitle: String(f.Role ?? ''),
-    status: String(f.Status ?? 'Saved') as Application['status'],
-    jobUrl: String(f['Job URL'] ?? ''),
-    source: String(f.Source ?? 'Other') as Application['source'],
-    location: String(f.Location ?? ''),
-    workType: (f['Work type'] ? String(f['Work type']) : undefined) as Application['workType'],
-    salaryRange: String(f.Salary ?? ''),
-    recruiterName: String(f.Recruiter ?? ''),
-    recruiterProfileUrl: String(f['Recruiter profile'] ?? ''),
-    contactEmail: String(f['Contact email'] ?? ''),
-    companyWebsite: String(f['Company website'] ?? ''),
-    companySummary: String(f['Company summary'] ?? ''),
-    jobDescription: String(f['Job description'] ?? ''),
-    coverLetter: String(f['Cover letter'] ?? ''),
-    appliedVia: (f['Applied via'] ? String(f['Applied via']) : undefined) as Application['appliedVia'],
-    appliedDate: f['Applied date'] ? String(f['Applied date']) : undefined,
-    followUpDate: f['Follow-up date'] ? String(f['Follow-up date']) : undefined,
-    notes: String(f.Notes ?? ''),
-    tags: String(f.Tags ?? '').split(',').map((v) => v.trim()).filter(Boolean),
+  const company = text(f.Company).trim();
+  const roleTitle = text(f.Role).trim();
+  if (!company && !roleTitle) return null;
+  const parsed = ApplicationSchema.safeParse({
+    id: localIdOf(record),
+    createdAt: now,
+    updatedAt: now,
+    company: company || '(Unknown company)',
+    roleTitle: roleTitle || '(Unknown role)',
+    status: pick(STATUSES, f.Status, 'Saved'),
+    jobUrl: text(f['Job URL']),
+    source: pick(SOURCES, f.Source, 'Other'),
+    location: text(f.Location),
+    workType: pick(WORK_TYPES, f['Work type'], undefined),
+    salaryRange: text(f.Salary),
+    jobDescription: text(f['Job description']),
+    recruiterName: text(f.Recruiter),
+    recruiterProfileUrl: text(f['Recruiter profile']),
+    contactEmail: text(f['Contact email']),
+    companyWebsite: text(f['Company website']),
+    companySummary: text(f['Company summary']),
+    coverLetter: text(f['Cover letter']),
+    appliedVia: pick(APPLIED_VIA, f['Applied via'], undefined),
+    appliedDate: dateOnly(f['Applied date']),
+    followUpDate: dateOnly(f['Follow-up date']),
+    notes: text(f.Notes),
+    tags: tagsOf(f.Tags),
     qa: (() => {
-      try { return JSON.parse(String(f['Q&A'] ?? '[]')) as Application['qa']; } catch { return []; }
+      try {
+        const v = JSON.parse(text(f['Q&A']) || '[]') as unknown;
+        return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && 'question' in x && 'answer' in x) : [];
+      } catch {
+        return [];
+      }
     })(),
+    activity: [],
     airtableRecordId: record.id,
-    syncState: 'synced' as const,
-  };
+    syncState: 'synced',
+  });
+  return parsed.success ? parsed.data : null;
 }
 
-function snippetFromRecord(record: AirtableRecord): Partial<Snippet> {
+/** A complete, valid Snippet from an Airtable row, or null when the row has no label. */
+export function snippetFromRecord(record: AirtableRecord, now = new Date().toISOString()): Snippet | null {
   const f = record.fields;
-  return {
-    id: String(f['Local ID'] ?? crypto.randomUUID()),
-    label: String(f.Label ?? ''),
-    value: String(f.Value ?? ''),
-    category: String(f.Category ?? 'Other'),
-    sensitive: Boolean(f.Sensitive ?? false),
-    order: Number(f.Order ?? 0),
-    useCount: Number(f['Use count'] ?? 0),
-    lastUsedAt: f['Last used'] ? String(f['Last used']) : undefined,
-    pinned: false,
+  const label = text(f.Label).trim();
+  if (!label) return null;
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const parsed = SnippetSchema.safeParse({
+    id: localIdOf(record),
+    createdAt: now,
+    updatedAt: now,
+    label,
+    value: typeof f.Value === 'string' ? f.Value : text(f.Value),
+    category: text(f.Category).trim() || 'Other',
+    sensitive: f.Sensitive === true || /^(true|yes|1|checked)$/i.test(text(f.Sensitive)),
+    order: n(f.Order),
+    useCount: Math.max(0, Math.round(n(f['Use count']))),
+    lastUsedAt: text(f['Last used']).trim() || undefined,
     airtableRecordId: record.id,
-    syncState: 'synced' as const,
-  };
+    syncState: 'synced',
+  });
+  return parsed.success ? parsed.data : null;
 }
 
-async function upsertBatched(
-  cfg: AirtableConfig,
+export async function upsertBatched(
+  cfg: AirtableAuth,
   table: string,
   rows: Array<{ recordId: string | null; fields: Record<string, unknown> }>,
   onCall: OnCall,
@@ -207,6 +262,22 @@ async function upsertBatched(
   }
 
   return createdOrUpdated;
+}
+
+/**
+ * Deletes records, 10 per call.
+ * Docs: https://airtable.com/developers/web/api/delete-multiple-records (DELETE with records[]=recXXX query params).
+ * Records that are already gone (404) count as deleted.
+ */
+export async function deleteBatched(cfg: AirtableAuth, table: string, recordIds: string[], onCall: OnCall): Promise<string[]> {
+  const done: string[] = [];
+  for (const chunk of chunksOf(recordIds, 10)) {
+    const query = chunk.map((id) => `records[]=${encodeURIComponent(id)}`).join('&');
+    const { res } = await requestJson(cfg, 'DELETE', `${encodeURIComponent(table)}?${query}`, undefined, onCall);
+    if (res.ok || res.status === 404) done.push(...chunk);
+    else throw toError(res, `Could not delete from Airtable table "${table}".`);
+  }
+  return done;
 }
 
 export async function airtableTestConnection(cfg: AirtableConfig, onCall: OnCall): Promise<{ ok: boolean; missing: string[] }> {
@@ -238,95 +309,3 @@ export async function airtableTestConnection(cfg: AirtableConfig, onCall: OnCall
 
   return { ok: missing.length === 0, missing };
 }
-
-export async function airtableSaveAll(
-  cfg: AirtableConfig,
-  input: { applications: Application[]; snippets: Snippet[]; profile: Profile; settings: Settings; includeConfig: boolean },
-  onCall: OnCall,
-): Promise<{ applications: Application[]; snippets: Snippet[]; configSaved: boolean }> {
-  const pendingApps = input.applications.filter((a) => a.syncState !== 'synced');
-  const pendingSnippets = input.snippets.filter((s) => s.syncState !== 'synced');
-
-  const appWriteResult = await upsertBatched(
-    cfg,
-    cfg.applicationsTable,
-    pendingApps.map((a) => ({ recordId: a.airtableRecordId, fields: appToFields(a) })),
-    onCall,
-  );
-  const snippetWriteResult = await upsertBatched(
-    cfg,
-    cfg.snippetsTable,
-    pendingSnippets.map((s) => ({ recordId: s.airtableRecordId, fields: snippetToFields(s) })),
-    onCall,
-  );
-
-  const applications = [...input.applications];
-  for (const r of appWriteResult) {
-    const app = pendingApps[r.index];
-    if (!app) continue;
-    const i = applications.findIndex((a) => a.id === app.id);
-    if (i < 0) continue;
-    const current = applications[i];
-    if (!current) continue;
-    applications[i] = { ...current, airtableRecordId: r.recordId, syncState: 'synced' };
-  }
-
-  const snippets = [...input.snippets];
-  for (const r of snippetWriteResult) {
-    const snippet = pendingSnippets[r.index];
-    if (!snippet) continue;
-    const i = snippets.findIndex((s) => s.id === snippet.id);
-    if (i < 0) continue;
-    const current = snippets[i];
-    if (!current) continue;
-    snippets[i] = { ...current, airtableRecordId: r.recordId, syncState: 'synced' };
-  }
-
-  if (input.includeConfig) {
-    const current = await listAllRecords(cfg, cfg.configTable, onCall);
-    const byKey = new Map(current.map((r) => [String(r.fields.Key ?? ''), r.id]));
-    const configRows: Array<{ key: string; value: string; type: 'text' | 'json' }> = [
-      { key: 'resume_text', value: input.profile.resumeText, type: 'text' },
-      { key: 'about_me_text', value: input.profile.aboutMeText, type: 'text' },
-      { key: 'style_samples', value: JSON.stringify(input.profile.styleSamples), type: 'json' },
-      { key: 'banned_phrases', value: JSON.stringify(input.profile.bannedPhrases), type: 'json' },
-      { key: 'letter_defaults', value: JSON.stringify(input.settings.letterDefaults), type: 'json' },
-      { key: 'autofill', value: JSON.stringify(input.settings.autofill), type: 'json' },
-      // Model lists, parameters and prices only; API keys never leave this browser (spec section 10).
-      { key: 'models', value: JSON.stringify({ defaultModel: input.settings.defaultModel, ai: input.settings.ai }), type: 'json' },
-    ];
-    await upsertBatched(
-      cfg,
-      cfg.configTable,
-      configRows.map((r) => ({
-        recordId: byKey.get(r.key) ?? null,
-        fields: {
-          Key: r.key,
-          Value: r.value,
-          Type: r.type,
-          Updated: new Date().toISOString(),
-        },
-      })),
-      onCall,
-    );
-  }
-
-  return { applications, snippets, configSaved: input.includeConfig };
-}
-
-export async function airtableReloadAll(
-  cfg: AirtableConfig,
-  onCall: OnCall,
-): Promise<{ applications: Partial<Application>[]; snippets: Partial<Snippet>[]; configRows: AirtableRecord[] }> {
-  const [appsRows, snippetsRows, configRows] = await Promise.all([
-    listAllRecords(cfg, cfg.applicationsTable, onCall),
-    listAllRecords(cfg, cfg.snippetsTable, onCall),
-    listAllRecords(cfg, cfg.configTable, onCall),
-  ]);
-  return {
-    applications: appsRows.map(appFromRecord),
-    snippets: snippetsRows.map(snippetFromRecord),
-    configRows,
-  };
-}
-

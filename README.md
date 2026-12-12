@@ -161,12 +161,18 @@ Notes:
 ## Airtable sync (milestone 7)
 
 1. In **Settings → Airtable connection → Airtable setup**, follow the three steps: save your token (starts with `pat`), enter the Base ID (starts with `app`; you can paste the whole base address), then press **Test connection**. You can test before saving. If you paste something in the wrong field, DUX tells you; use **Remove** (click twice) to delete a saved token.
-2. DUX validates required tables/fields before sync.
-3. Use **Airtable Sync** to push unsaved local changes in batches.
-4. Use **Save changes** (bottom of Settings) to persist profile/settings and sync when Airtable is enabled.
-5. Airtable card shows unsaved count and monthly API calls.
-6. AI and Airtable setup panels are collapsible to keep Settings uncluttered.
-7. Your model lists and their settings are saved in the Config table's `models` row. API keys are never sent to Airtable.
+2. Turn on **Enable Airtable sync** and press **Save changes**.
+3. Press **Sync with Airtable** (in Settings, the Tracker tab, or the full tracker). Sync works both ways:
+   - rows you added or edited **in Airtable** appear in DUX (rows typed by hand need at least a Company or Role; Snippets need a Label);
+   - records you added, edited or deleted **in DUX** are sent to Airtable;
+   - rows you deleted in Airtable are removed from DUX;
+   - resume, about-me, style samples, phrases to avoid, letter defaults, autofill and model lists come from the Config table.
+4. If the same record changed in both places since the last sync, the DUX edit that hasn't been sent yet wins.
+5. **Reload everything from Airtable** (Settings, click twice) replaces DUX's data with Airtable's and drops changes not yet sent.
+6. The first sync in a new browser keeps the profile and settings you already filled in DUX (and sends them to Airtable); everything else comes from Airtable.
+   You can keep working while a sync runs; anything you change meanwhile is sent on the next sync. If most rows can't be read (usually a renamed column), the sync stops and asks you to check the column names.
+7. The sync button shows how many changes are waiting to be sent, when you last synced, and the monthly API calls. A sync uses about one call per 100 rows plus one per 10 changes.
+8. Your model lists and their settings are saved in the Config table's `models` row. API keys are never sent to Airtable.
 
 Required Applications fields include **Job description** so this detail is stored and can be reloaded later.
 

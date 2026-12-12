@@ -6,12 +6,14 @@ export interface ApplicationRepository {
   get(id: string): Promise<Application | undefined>;
   save(app: Application): Promise<Application>;
   remove(id: string): Promise<void>;
+  replaceAll(apps: Application[]): Promise<void>;
 }
 export interface SnippetRepository {
   list(): Promise<Snippet[]>;
   get(id: string): Promise<Snippet | undefined>;
   save(snippet: Snippet): Promise<Snippet>;
   remove(id: string): Promise<void>;
+  replaceAll(snippets: Snippet[]): Promise<void>;
 }
 export interface ProfileRepository {
   get(): Promise<Profile>;

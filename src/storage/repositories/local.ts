@@ -28,6 +28,10 @@ function listRepo<T extends { id: string; updatedAt: string }>(kv: KeyValueStore
     async remove(id: string) {
       await writeVersioned(kv, key, schema, (await read()).filter((r) => r.id !== id));
     },
+    /** Replaces the whole list in one write (used by sync). Records keep their own updatedAt. */
+    async replaceAll(records: T[]) {
+      await writeVersioned(kv, key, schema, records);
+    },
   };
 }
 

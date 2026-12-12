@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import { AiService, type AiConnection } from '../services/ai';
 import { resolveModel } from '../shared/models';
 import { PROVIDERS, PROVIDER_INFO, PROVIDER_SECRET_KEY, hostPermissionPattern, normalizeBaseUrl, type ProviderId } from '../shared/providers';
@@ -17,7 +17,9 @@ import { generateLetter, reviseLetter, shortMessage } from '../features/letters/
 import { normalizeCompanyOrigin, researchCompany, sameCompanySite, summarizeCompanyText } from '../features/research/service';
 import { applyStatus, dashboard, dueFollowUps, fromCsv, makeApplicationFromDraft, toCsv } from '../features/tracker/service';
 import { canAutofillUrl, materializeStarterSnippets, reorderSnippets, sortSnippets } from '../features/snippets/service';
-import { airtableReloadAll, airtableSaveAll, airtableTestConnection } from '../services/airtable';
+import { airtableTestConnection } from '../services/airtable';
+import { syncWithAirtable } from '../features/sync/service';
+import { reconcile } from '../features/sync/merge';
 import { AiSettingsSchema, SNIPPET_CATEGORIES, type Application, type Secrets, type Settings, type Snippet } from '../storage/schema';
 
 /** Background service worker: the only place that calls external APIs and reads secrets (spec section 4). */
@@ -75,26 +77,45 @@ export default defineBackground(() => {
     month: z.string().default(() => new Date().toISOString().slice(0, 7)),
     callsThisMonth: z.number().int().min(0).default(0),
     configDirty: z.boolean().default(true),
+    /** Airtable record IDs of records deleted in DUX, removed from Airtable on the next sync. */
+    deletedApplications: z.array(z.string()).default([]),
+    deletedSnippets: z.array(z.string()).default([]),
+    lastSyncAt: z.string().default(''),
+    /** Goes up on every profile/settings edit, so a sync only clears configDirty if nothing was edited meanwhile. */
+    configVersion: z.number().int().min(0).default(0),
   });
   type AirtableMeta = z.infer<typeof AirtableMetaSchema>;
 
   const getAirtableMeta = async (): Promise<AirtableMeta> =>
     readVersioned(chromeKv, AIRTABLE_META_KEY, AirtableMetaSchema, AirtableMetaSchema.parse({}));
-  const saveAirtableMeta = async (meta: AirtableMeta): Promise<void> => {
-    await writeVersioned(chromeKv, AIRTABLE_META_KEY, AirtableMetaSchema, meta);
+  // Meta is read-modify-written from several places at once (parallel downloads, deletes); one change at a time.
+  let metaLock: Promise<unknown> = Promise.resolve();
+  const updateAirtableMeta = (change: (meta: AirtableMeta) => AirtableMeta): Promise<AirtableMeta> => {
+    const next = metaLock.then(async () => {
+      const meta = change(await getAirtableMeta());
+      await writeVersioned(chromeKv, AIRTABLE_META_KEY, AirtableMetaSchema, meta);
+      return meta;
+    });
+    metaLock = next.catch(() => {});
+    return next;
   };
   const markConfigDirty = async (): Promise<void> => {
-    const meta = await getAirtableMeta();
-    await saveAirtableMeta({ ...meta, configDirty: true });
+    await updateAirtableMeta((m) => ({ ...m, configDirty: true, configVersion: m.configVersion + 1 }));
   };
   const bumpAirtableCall = async (): Promise<void> => {
     const month = new Date().toISOString().slice(0, 7);
-    const meta = await getAirtableMeta();
-    if (meta.month !== month) {
-      await saveAirtableMeta({ month, callsThisMonth: 1, configDirty: meta.configDirty });
-      return;
-    }
-    await saveAirtableMeta({ ...meta, callsThisMonth: meta.callsThisMonth + 1 });
+    await updateAirtableMeta((m) => (m.month !== month
+      ? { ...m, month, callsThisMonth: 1 }
+      : { ...m, callsThisMonth: m.callsThisMonth + 1 }));
+  };
+  /** Remembers that a synced record was deleted here, so the next sync deletes it in Airtable too. */
+  const rememberDeleted = async (kind: 'deletedApplications' | 'deletedSnippets', recordId: string | null | undefined) => {
+    if (!recordId) return;
+    await updateAirtableMeta((m) => (m[kind].includes(recordId) ? m : { ...m, [kind]: [...m[kind], recordId] }));
+  };
+  const forgetDeleted = async (kind: 'deletedApplications' | 'deletedSnippets', recordId: string | null | undefined) => {
+    if (!recordId) return;
+    await updateAirtableMeta((m) => (m[kind].includes(recordId) ? { ...m, [kind]: m[kind].filter((x) => x !== recordId) } : m));
   };
   const toSyncState = async () => ((await settings.get()).airtable.enabled ? 'pending' : 'local-only') as Application['syncState'];
 
@@ -169,6 +190,76 @@ export default defineBackground(() => {
     await chrome.action.setBadgeBackgroundColor({ color: '#F59E0B' });
   };
 
+  /**
+   * Two-way sync with Airtable: download everything, merge, upload local changes and deletions.
+   * reload = true replaces local data with Airtable's (unsaved local changes are dropped).
+   */
+  let syncRunning: Promise<unknown> | null = null;
+  const runAirtableSync = async (reload: boolean) => {
+    if (syncRunning) throw new DuxError('bad_request', 'A sync is already running. Please wait a moment.');
+    const work = (async () => {
+      const cfg = await settings.get();
+      const sec = await secrets.get();
+      if (!cfg.airtable.baseId || !sec.airtableToken) {
+        throw new DuxError('bad_request', 'Set up Airtable first: Settings → Airtable connection → Airtable setup.');
+      }
+      const meta = await getAirtableMeta();
+      const before = meta.callsThisMonth;
+      const appSnapshot = await applications.list();
+      const snippetSnapshot = await snippets.list();
+      const profileSnapshot = await profile.get();
+      // Records that were synced before mean this isn't really a first sync (e.g. right after updating DUX).
+      const hasSynced = [...appSnapshot, ...snippetSnapshot].some((r) => !!r.airtableRecordId);
+      const result = await syncWithAirtable({
+        token: sec.airtableToken,
+        baseId: cfg.airtable.baseId,
+        applicationsTable: cfg.airtable.applicationsTable,
+        snippetsTable: cfg.airtable.snippetsTable,
+        configTable: cfg.airtable.configTable,
+      }, {
+        applications: appSnapshot,
+        snippets: snippetSnapshot,
+        profile: profileSnapshot,
+        settings: cfg,
+        deletedApplications: meta.deletedApplications,
+        deletedSnippets: meta.deletedSnippets,
+        configDirty: meta.configDirty,
+        preferRemote: reload,
+        firstSync: !meta.lastSyncAt && !hasSynced,
+      }, bumpAirtableCall);
+
+      // The user may have kept working during the sync; merge the result into the lists as they are now.
+      const appsNow = reconcile(appSnapshot, await applications.list(), result.applications);
+      const snippetsNow = reconcile(snippetSnapshot, await snippets.list(), result.snippets);
+      await applications.replaceAll(appsNow.records);
+      await snippets.replaceAll(snippetsNow.records);
+      const latest = await getAirtableMeta();
+      const configUntouched = latest.configVersion === meta.configVersion;
+      if (configUntouched) {
+        if (result.profilePatch && Object.keys(result.profilePatch).length) await profile.save(result.profilePatch);
+        if (result.settingsPatch && Object.keys(result.settingsPatch).length) await settings.update(result.settingsPatch);
+      }
+      const done = (kind: 'deletedApplications' | 'deletedSnippets') => new Set(meta[kind]);
+      const after = await updateAirtableMeta((m) => ({
+        ...m,
+        configDirty: m.configVersion === meta.configVersion ? false : m.configDirty,
+        // Keep deletions made during the sync, and records deleted while their upload was in flight.
+        deletedApplications: [...m.deletedApplications.filter((id) => !done('deletedApplications').has(id)), ...appsNow.orphanRecordIds],
+        deletedSnippets: [...m.deletedSnippets.filter((id) => !done('deletedSnippets').has(id)), ...snippetsNow.orphanRecordIds],
+        lastSyncAt: new Date().toISOString(),
+      }));
+      await updateBadge();
+      await refreshSnippetContextMenus();
+      return { ...result.stats, callsUsed: Math.max(0, after.callsThisMonth - before), callsThisMonth: after.callsThisMonth };
+    })();
+    syncRunning = work;
+    try {
+      return await work;
+    } finally {
+      syncRunning = null;
+    }
+  };
+
   const handlers: Handlers = {
     'settings.get': () => settings.get(),
     'settings.update': async (p) => {
@@ -240,11 +331,13 @@ export default defineBackground(() => {
     },
     'tracker.list': () => applications.list(),
     'tracker.save': async (app) => {
+      await forgetDeleted('deletedApplications', app.airtableRecordId);
       const saved = await applications.save({ ...app, syncState: await toSyncState() });
       await updateBadge();
       return saved;
     },
     'tracker.remove': async ({ id }) => {
+      await rememberDeleted('deletedApplications', (await applications.get(id))?.airtableRecordId);
       await applications.remove(id);
       await updateBadge();
     },
@@ -307,6 +400,7 @@ export default defineBackground(() => {
     'tracker.bulkDelete': async ({ ids }) => {
       let removed = 0;
       for (const id of ids) {
+        await rememberDeleted('deletedApplications', (await applications.get(id))?.airtableRecordId);
         await applications.remove(id);
         removed += 1;
       }
@@ -315,11 +409,13 @@ export default defineBackground(() => {
     },
     'snippets.list': async () => sortSnippets(await snippets.list()),
     'snippets.save': async (snippet) => {
+      await forgetDeleted('deletedSnippets', snippet.airtableRecordId);
       const saved = await snippets.save({ ...snippet, syncState: (await settings.get()).airtable.enabled ? 'pending' : 'local-only' });
       await refreshSnippetContextMenus();
       return saved;
     },
     'snippets.remove': async ({ id }) => {
+      await rememberDeleted('deletedSnippets', (await snippets.get(id))?.airtableRecordId);
       await snippets.remove(id);
       await refreshSnippetContextMenus();
     },
@@ -446,145 +542,18 @@ export default defineBackground(() => {
       const listSnippets = await snippets.list();
       const unsaved = listApps.filter((a) => a.syncState !== 'synced').length
         + listSnippets.filter((s) => s.syncState !== 'synced').length
-        + (meta.configDirty ? 1 : 0);
+        + (meta.configDirty ? 1 : 0)
+        + meta.deletedApplications.length + meta.deletedSnippets.length;
       return {
         enabled: cfg.airtable.enabled,
         connected: !!(cfg.airtable.baseId && sec.airtableToken),
         unsaved,
         callsThisMonth: meta.callsThisMonth,
         month: meta.month,
+        lastSyncAt: meta.lastSyncAt,
       };
     },
-    'airtable.saveAll': async () => {
-      const cfg = await settings.get();
-      const sec = await secrets.get();
-      if (!cfg.airtable.baseId || !sec.airtableToken) throw new DuxError('bad_request', 'Configure Airtable token and Base ID first.');
-      const meta = await getAirtableMeta();
-      const before = meta.callsThisMonth;
-      const result = await airtableSaveAll({
-        token: sec.airtableToken,
-        baseId: cfg.airtable.baseId,
-        applicationsTable: cfg.airtable.applicationsTable,
-        snippetsTable: cfg.airtable.snippetsTable,
-        configTable: cfg.airtable.configTable,
-      }, {
-        applications: await applications.list(),
-        snippets: await snippets.list(),
-        profile: await profile.get(),
-        settings: cfg,
-        includeConfig: meta.configDirty,
-      }, bumpAirtableCall);
-
-      for (const app of result.applications) {
-        await applications.save(app);
-      }
-      for (const snippet of result.snippets) {
-        await snippets.save(snippet);
-      }
-      await saveAirtableMeta({ ...(await getAirtableMeta()), configDirty: false });
-      await updateBadge();
-      await refreshSnippetContextMenus();
-      const after = (await getAirtableMeta()).callsThisMonth;
-      const saved = result.applications.filter((a) => a.syncState === 'synced').length + result.snippets.filter((s) => s.syncState === 'synced').length;
-      return { saved, callsThisMonth: after, callsUsed: Math.max(0, after - before) };
-    },
-    'airtable.reload': async ({ discardUnsaved } = {}) => {
-      const cfg = await settings.get();
-      const sec = await secrets.get();
-      if (!cfg.airtable.baseId || !sec.airtableToken) throw new DuxError('bad_request', 'Configure Airtable token and Base ID first.');
-
-      const status = {
-        apps: (await applications.list()).filter((a) => a.syncState !== 'synced').length,
-        snippets: (await snippets.list()).filter((s) => s.syncState !== 'synced').length,
-        configDirty: (await getAirtableMeta()).configDirty,
-      };
-      const unsaved = status.apps + status.snippets + (status.configDirty ? 1 : 0);
-      if (unsaved > 0 && !discardUnsaved) {
-        throw new DuxError('bad_request', 'You have unsaved local changes. Save first or reload with discard enabled.');
-      }
-
-      const loaded = await airtableReloadAll({
-        token: sec.airtableToken,
-        baseId: cfg.airtable.baseId,
-        applicationsTable: cfg.airtable.applicationsTable,
-        snippetsTable: cfg.airtable.snippetsTable,
-        configTable: cfg.airtable.configTable,
-      }, bumpAirtableCall);
-
-      const now = new Date().toISOString();
-      const existingApps = await applications.list();
-      for (const app of existingApps) {
-        await applications.remove(app.id);
-      }
-      for (const row of loaded.applications) {
-        if (!row.company || !row.roleTitle) continue;
-        const id = row.id ?? crypto.randomUUID();
-        await applications.save({
-          ...(makeApplicationFromDraft(WriteDraftSchema.parse({}))),
-          ...row,
-          id,
-          createdAt: now,
-          updatedAt: now,
-          activity: [{ at: now, text: 'Loaded from Airtable' }],
-          syncState: 'synced',
-        } as Application);
-      }
-
-      const existingSnippets = await snippets.list();
-      for (const snippet of existingSnippets) {
-        await snippets.remove(snippet.id);
-      }
-      for (const row of loaded.snippets) {
-        if (!row.label) continue;
-        const id = row.id ?? crypto.randomUUID();
-        await snippets.save({
-          id,
-          createdAt: now,
-          updatedAt: now,
-          label: row.label,
-          icon: row.icon ?? '🔖',
-          value: row.value ?? '',
-          category: row.category ?? 'Other',
-          sensitive: row.sensitive ?? false,
-          pinned: row.pinned ?? false,
-          order: row.order ?? 0,
-          useCount: row.useCount ?? 0,
-          lastUsedAt: row.lastUsedAt,
-          airtableRecordId: row.airtableRecordId ?? null,
-          syncState: 'synced',
-        } as Snippet);
-      }
-
-      const configByKey = new Map(loaded.configRows.map((r) => [String(r.fields.Key ?? ''), r]));
-      const profilePatch = {
-        resumeText: String(configByKey.get('resume_text')?.fields.Value ?? ''),
-        aboutMeText: String(configByKey.get('about_me_text')?.fields.Value ?? ''),
-        styleSamples: (() => { try { return JSON.parse(String(configByKey.get('style_samples')?.fields.Value ?? '[]')) as string[]; } catch { return []; } })(),
-        bannedPhrases: (() => { try { return JSON.parse(String(configByKey.get('banned_phrases')?.fields.Value ?? '[]')) as string[]; } catch { return []; } })(),
-      };
-      await profile.save(profilePatch);
-
-      const autofill = (() => { try { return JSON.parse(String(configByKey.get('autofill')?.fields.Value ?? '{}')) as Settings['autofill']; } catch { return undefined; } })();
-      const modelCfg = (() => { try { return JSON.parse(String(configByKey.get('models')?.fields.Value ?? '{}')) as { defaultModel?: string; ai?: unknown }; } catch { return {}; } })();
-      // Older rows have no "ai" block; an invalid one is ignored so the local model lists stay intact.
-      const aiParsed = AiSettingsSchema.safeParse(modelCfg.ai);
-      const letterDefaults = (() => { try { return JSON.parse(String(configByKey.get('letter_defaults')?.fields.Value ?? '{}')) as Settings['letterDefaults']; } catch { return undefined; } })();
-      await settings.update({
-        defaultModel: modelCfg.defaultModel ?? cfg.defaultModel,
-        ai: modelCfg.ai && aiParsed.success ? aiParsed.data : cfg.ai,
-        letterDefaults: letterDefaults ?? cfg.letterDefaults,
-        autofill: autofill ?? cfg.autofill,
-      });
-
-      await saveAirtableMeta({ ...(await getAirtableMeta()), configDirty: false });
-      await refreshSnippetContextMenus();
-      await updateBadge();
-      return {
-        loadedApplications: loaded.applications.length,
-        loadedSnippets: loaded.snippets.length,
-        callsThisMonth: (await getAirtableMeta()).callsThisMonth,
-      };
-    },
+    'airtable.sync': async ({ mode } = {}) => runAirtableSync(mode === 'reload'),
     'panel.mode': () => ({ sidePanel: hasSidePanel }),
   };
   listen(handlers);

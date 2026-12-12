@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-12 - Two-way Airtable sync
+
+### Fixed
+- Sync buttons only uploaded DUX changes; data already in Airtable never appeared in DUX. Sync now works both ways.
+- Records deleted in DUX were never deleted in Airtable.
+- Rows typed by hand in Airtable (no Local ID, lowercase statuses, date-time cells, multiple-select tags) are now read correctly instead of being skipped or rejected.
+
+### Added
+- **Sync with Airtable** (one shared button in Settings, the Tracker tab and the full tracker): downloads all rows, merges them with DUX, uploads new/edited records, deletes in Airtable what you deleted in DUX, and removes rows deleted in Airtable. Shows what changed, changes waiting to be sent, and last sync time.
+- **Reload everything from Airtable** in Settings (click twice): replaces DUX's data with Airtable's.
+- Tracker lists refresh automatically after a sync.
+
+### Changed
+- Unsaved local edits win over Airtable when both changed the same record.
+- On the first sync in a browser, profile/settings you already filled in DUX are kept and uploaded; everything else comes from Airtable. Empty Config cells never wipe local text. Browsers that synced before this update are not treated as a first sync.
+- Edits, new records and deletions made while a sync is running are kept (they go out on the next sync).
+- Airtable rows that can't be read (e.g. a cleared Company cell) no longer delete the matching DUX record. If most rows can't be read (usually renamed columns), the sync stops with a message instead.
+- Settings: Save refreshes the forms with what the sync brought in; pressing Sync keeps any form section you haven't saved yet.
+
 ## 2026-12-12 - Clearer keys and connection setup
 
 ### Added

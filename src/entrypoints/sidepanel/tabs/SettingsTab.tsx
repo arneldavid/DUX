@@ -7,7 +7,7 @@ import type { SecretsStatus } from '../../../messaging/types';
 import { PROVIDERS, PROVIDER_INFO } from '../../../shared/providers';
 import { resolveModel } from '../../../shared/models';
 import type { Profile, Settings } from '../../../storage/schema';
-import { Button, Card, Input, IconButton, Tag, useToast } from '../../../ui/components';
+import { AirtableSyncButton, Button, Card, Input, IconButton, useToast } from '../../../ui/components';
 import { AiProvidersCard } from './AiProvidersCard';
 import { SecretField, type StatusLine } from './SecretField';
 import { credentialProblem, normalizeBaseId } from '../../../shared/credentials';
@@ -36,6 +36,8 @@ export function SettingsTab({ settings, onSettings }: Props) {
   const [savedAi, setSavedAi] = useState<AiPart | null>(null);
 
   const [airtableTestBusy, setAirtableTestBusy] = useState(false);
+  const [reloadBusy, setReloadBusy] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
   const [airtableMessage, setAirtableMessage] = useState<StatusLine>(null);
   const [airtableCheck, setAirtableCheck] = useState<{ ok: boolean; missing: string[] } | null>(null);
 
@@ -121,13 +123,40 @@ export function SettingsTab({ settings, onSettings }: Props) {
     }
   }
 
-  async function airtableSync() {
+  /**
+   * Profile/settings may have changed in Airtable; refresh the forms.
+   * Sections with unsaved edits keep what the user typed (only the "saved" baseline moves), so nothing typed is lost.
+   */
+  async function reloadAfterSync(keep = { profile: profileDirty, ai: aiDirty, airtable: airtableDirty }) {
+    const [p, s] = await Promise.all([send('profile.get'), send('settings.get')]);
+    if (!keep.profile || !profile) setProfile(p);
+    setSavedProfile(p);
+    onSettings({
+      ...s,
+      ...(keep.ai && settings ? aiPart(settings) : {}),
+      ...(keep.airtable && settings ? { airtable: settings.airtable } : {}),
+    });
+    setSavedAi(aiPart(s));
+    setSavedAirtable(s.airtable);
+    setAirtableStatus(await send('airtable.status'));
+  }
+
+  async function reloadFromAirtable() {
+    if (!confirmReload) {
+      setConfirmReload(true);
+      setTimeout(() => setConfirmReload(false), 5000);
+      return;
+    }
+    setConfirmReload(false);
+    setReloadBusy(true);
     try {
-      const result = await send('airtable.saveAll');
-      toast(`Airtable synced. ${result.saved} records updated.`);
-      setAirtableStatus(await send('airtable.status'));
+      const stats = await send('airtable.sync', { mode: 'reload' });
+      toast(`Reloaded from Airtable: ${stats.downloaded} records.`);
+      await reloadAfterSync({ profile: false, ai: false, airtable: false });
     } catch (e) {
       toast(toDuxError(e).message, 'error');
+    } finally {
+      setReloadBusy(false);
     }
   }
 
@@ -165,7 +194,9 @@ export function SettingsTab({ settings, onSettings }: Props) {
       }
 
       if (nextSettings.airtable.enabled && (await send('airtable.status')).connected) {
-        await send('airtable.saveAll');
+        await send('airtable.sync', { mode: 'sync' });
+        // Everything above is saved now, so the forms can simply show what's stored after the sync.
+        await reloadAfterSync({ profile: false, ai: false, airtable: false });
       }
 
       setAirtableStatus(await send('airtable.status'));
@@ -184,23 +215,24 @@ export function SettingsTab({ settings, onSettings }: Props) {
       )}
 
       <Card title="Airtable connection">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => void airtableSync()} disabled={!airtableStatus?.connected || !settings?.airtable.enabled}>Airtable Sync</Button>
-          {airtableStatus && (
-            <Tag tone={airtableStatus.unsaved > 0 ? 'danger' : 'success'}>
-              {airtableStatus.unsaved > 0 ? `${airtableStatus.unsaved} unsaved` : 'Synced'}
-            </Tag>
+        <AirtableSyncButton onSynced={() => void reloadAfterSync()} />
+        <p className="mt-2 text-xs text-muted">
+          Sync brings new and edited rows from Airtable into DUX, sends your DUX changes (including deletions) to Airtable, and removes rows you deleted in Airtable.
+          If both sides changed the same record, your unsent DUX edit wins.
+        </p>
+        <div className="mt-2">
+          <Button
+            className="h-8 px-3 text-xs"
+            variant="ghost"
+            disabled={reloadBusy || !airtableStatus?.connected}
+            onClick={() => void reloadFromAirtable()}
+          >
+            {reloadBusy ? 'Reloading…' : confirmReload ? 'Click again: replace local data with Airtable' : 'Reload everything from Airtable'}
+          </Button>
+          {(airtableStatus?.unsaved ?? 0) > 0 && confirmReload && (
+            <p className="mt-1 text-xs text-danger">This discards {airtableStatus?.unsaved} change(s) not yet sent to Airtable.</p>
           )}
         </div>
-
-        {airtableStatus && (
-          <p className="mt-2 text-xs text-muted">
-            Unsaved changes: <span className={totalUnsaved > 0 ? 'text-danger' : 'text-success'}>{totalUnsaved}</span>
-            {' '}· Sync pending: {airtableStatus.unsaved}
-            {' '}· Local form edits: {localUnsaved}
-            {' '}· Calls this month: {airtableStatus.callsThisMonth}/1000 ({airtableStatus.month})
-          </p>
-        )}
 
         {settings && (
           <details className="mt-3 rounded-xl border border-[var(--card-border)] bg-neutral px-3 py-2" open={!secretStatus?.airtableToken || !settings.airtable.baseId ? true : undefined}>

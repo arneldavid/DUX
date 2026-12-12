@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { send } from '../../messaging/client';
 import { nowIso } from '../../shared/utils';
 import { STATUSES, type Application } from '../../storage/schema';
-import { Button, Card, Tag, ToastProvider, useToast } from '../../ui/components';
+import { AirtableSyncButton, Button, Card, ToastProvider, useToast } from '../../ui/components';
 import { STORAGE_KEYS } from '../../shared/constants';
 
 type SortKey = 'company' | 'roleTitle' | 'jobDescription' | 'coverLetter' | 'status' | 'appliedDate' | 'followUpDate' | 'source' | 'contactEmail' | 'companyWebsite';
@@ -34,7 +34,6 @@ function TrackerPage() {
   const [to, setTo] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'appliedDate', dir: -1 });
   const [selected, setSelected] = useState<string[]>([]);
-  const [airtable, setAirtable] = useState<{ enabled: boolean; connected: boolean; unsaved: number; callsThisMonth: number; month: string } | null>(null);
   const [colWidths, setColWidths] = useState<Record<WidthKey, number>>({
     company: 180,
     roleTitle: 210,
@@ -51,21 +50,16 @@ function TrackerPage() {
   });
   const resizeState = useRef<{ key: WidthKey; startX: number; startWidth: number } | null>(null);
 
-  const refreshAirtable = async () => setAirtable(await send('airtable.status'));
-
   const load = async () => {
-    const [list, airtableStatus] = await Promise.all([send('tracker.list'), send('airtable.status')]);
-    setApps(list);
-    setAirtable(airtableStatus);
+    setApps(await send('tracker.list'));
   };
   useEffect(() => { void load(); }, []);
 
   useEffect(() => {
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area !== 'local') return;
-      const keys = [STORAGE_KEYS.applications, STORAGE_KEYS.snippets, STORAGE_KEYS.settings, STORAGE_KEYS.profile, 'dux:airtable-meta'];
-      if (!keys.some((key) => key in changes)) return;
-      void refreshAirtable();
+      // Applications changed elsewhere (sync, side panel): show the latest list.
+      if (STORAGE_KEYS.applications in changes) void load();
     };
     chrome.storage.onChanged.addListener(onChanged);
     return () => chrome.storage.onChanged.removeListener(onChanged);
@@ -114,7 +108,6 @@ function TrackerPage() {
   async function save(app: Application) {
     const saved = await send('tracker.save', app);
     setApps((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
-    await refreshAirtable();
   }
 
   async function bulkStatus(next: Application['status']) {
@@ -151,16 +144,6 @@ function TrackerPage() {
     await load();
   }
 
-  async function syncAirtable() {
-    try {
-      const r = await send('airtable.saveAll');
-      toast(`Airtable synced (${r.saved}).`);
-      await load();
-    } catch (e) {
-      toast((e as Error).message || 'Airtable sync failed.', 'error');
-    }
-  }
-
   return (
     <div className="w-full p-3">
       <Card title="Full tracker">
@@ -176,13 +159,14 @@ function TrackerPage() {
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" onClick={() => void exportCsv()}>Export CSV</Button>
             <label className="inline-flex"><input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCsv(f); }} /><span className="inline-flex h-10 cursor-pointer items-center rounded-full border border-primary px-5 text-sm text-primary hover:bg-primary/10">Import CSV</span></label>
-            <Button variant="ghost" onClick={() => void syncAirtable()} disabled={!airtable?.connected || !airtable?.enabled}>Airtable Sync</Button>
             <Button variant="ghost" onClick={() => void bulkStatus('Applied')} disabled={!selected.length}>Mark Applied ({selected.length})</Button>
             <Button variant="ghost" onClick={() => void bulkDelete()} disabled={!selected.length}>Delete selected</Button>
-            {airtable && <Tag tone={airtable.unsaved > 0 ? 'danger' : 'success'}>{airtable.unsaved > 0 ? `${airtable.unsaved} unsaved` : 'synced'}</Tag>}
+          </div>
+          <AirtableSyncButton compact onSynced={() => void load()} />
           </div>
         </div>
 
