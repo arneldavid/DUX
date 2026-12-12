@@ -11,6 +11,11 @@ describe('tracker service', () => {
     expect(app.companyProfileUrl).toBe('https://linkedin.com/company/acme');
   });
 
+  it('carries Ask answers from the draft into Q&A', () => {
+    const draft = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev' }, qa: [{ question: 'Why Acme?', answer: 'Great tools.' }, { question: 'Empty?', answer: ' ' }] });
+    expect(makeApplicationFromDraft(draft).qa).toEqual([{ question: 'Why Acme?', answer: 'Great tools.' }]);
+  });
+
   it('applies explicit save options from the write popup', () => {
     const draft = WriteDraftSchema.parse({ jobForm: { company: 'Acme', roleTitle: 'Dev' } });
     const app = makeApplicationFromDraft(draft, {

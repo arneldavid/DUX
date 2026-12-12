@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-12 - Ask mode (phase B)
+
+### Added
+- **Ask mode** in card 4: switch **Cover letter | Ask**. Type or paste any question (for example an application-form question such as "How many years of React experience do you have?"). DUX answers in the first person using your resume, about-me, the job in card 1 and the company summary.
+- Ask answers follow the same honesty rules as letters. Missing facts are flagged instead of guessed, and years of experience are worked out only from resume dates.
+- Ask has its own **Max characters** (default 500, range 100–3,000), so letter and answer limits never overwrite each other. The model choice is shared.
+- The Result card becomes **Answer** in Ask mode, with **Copy answer**, **Clear** (with Undo) and a list of everything answered for this application. Click a question to show its answer again; each item has Copy and Remove.
+- **Save to tracker** adds these answers to the application's **Q&A**. An answer to the same question replaces the old one. Q&A already syncs to Airtable.
+- Tracker detail (side panel) shows the application's Q&A with Copy buttons.
+- Desktop notification "Answer ready" when Notify is on.
 ## 2026-12-12 - Write tab UI polish (phase A)
 
 ### Added

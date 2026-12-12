@@ -3,7 +3,7 @@ import type { AiRequest, AiResponse } from '../../services/ai';
 import type { ModelOption } from '../../shared/models';
 import type { Profile } from '../../storage/schema';
 import { WriteDraftSchema } from '../capture/draft';
-import { generateLetter, reviseLetter, type ModelRun } from './service';
+import { askQuestion, generateLetter, reviseLetter, type ModelRun } from './service';
 
 const profile: Profile = {
   resumeText: 'Built products', aboutMeText: '', fullName: 'Jane Doe', signOff: 'Kind regards', phone: '', email: 'jane@x.com', address: '',
@@ -83,6 +83,26 @@ describe('letter service', () => {
     expect(res.text.startsWith('Dear Sam Lee,\n\n')).toBe(true);
     expect(res.text).toContain('Developer role because');
     expect(res.text.endsWith('Kind regards\nJane Doe\njane@x.com')).toBe(true);
+  });
+
+  it('ask answers from profile + job context, without greeting or sign-off, within the limit', async () => {
+    const long = `${'I have four years of React experience from my role at Acme. '.repeat(20)}`;
+    const { run, complete } = runWith(reply(`Here is the answer:\n\n${long}`));
+    const res = await askQuestion(run, profile, draft, 'How many years of React?', 300);
+    const sent = complete.mock.calls[0]![1];
+    expect(sent.system).toContain('<resume>');
+    expect(sent.system).toContain('do not guess');
+    expect(sent.system).toContain('under 300 characters');
+    expect(sent.messages[0]!.content).toContain('<question>\nHow many years of React?\n</question>');
+    expect(sent.messages[0]!.content).toContain('company: Acme');
+    expect(res.text.startsWith('I have four years')).toBe(true);
+    expect(res.text.length).toBeLessThanOrEqual(300);
+    expect(res.text).not.toContain('Kind regards');
+  });
+
+  it('ask rejects an empty question', async () => {
+    const { run } = runWith();
+    await expect(askQuestion(run, profile, draft, '   ', 500)).rejects.toThrow(/question/i);
   });
 
   it('revision respects the sign-off switch', async () => {

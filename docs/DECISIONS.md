@@ -155,3 +155,10 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 4. **`notifications` permission added.** Used only for the optional "result ready" alert. The on/off switch lives in a separate browser-only store (`dux:local-prefs`), so it is never synced to Airtable or included in config export, like the API keys.
 5. **Button variants have one meaning each.** AI actions share a violet→pink style so users can see which buttons cost tokens. Utility and text actions are visually quieter than commit actions.
 6. **Open-link actions moved into URL fields.** One icon per field replaces separate button rows. This removes the duplicates that did the same thing.
+
+## 2026-12-12 - Ask mode (phase B)
+
+1. **Ask is a mode of card 4, not a separate tab.** It reuses the job context, model choice and result area the user already has open. This also covers the spec's "Answer application questions" need from inside the panel. The context-menu entry point (section 8) remains a possible later addition.
+2. **Separate question box and limit.** "Additional instructions" stays letter-only, so switching modes never mixes one-off questions into saved letter preferences. Ask has its own max characters (100–3,000, default 500), because form answers are usually shorter.
+3. **Answers are kept on the draft and merged into Application.qa on save**, matched by question text (case- and spacing-insensitive). Newest answer wins. This reuses the existing `qa` field and its Airtable "Q&A" column, so there is no schema or table change.
+4. **No sign-off or greeting on answers**, and answers are trimmed locally at a sentence end to respect the limit.

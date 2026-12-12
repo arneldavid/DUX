@@ -50,8 +50,34 @@ export const WriteDraftSchema = z.object({
     .nullable()
     .default(null),
   letterVersions: z.array(LetterVersionSchema).default([]),
+  /** Card 4 mode: write a cover letter, or ask a question (for example an application-form question). */
+  mode: z.enum(['letter', 'ask']).default('letter'),
+  askQuestion: z.string().default(''),
+  askMaxChars: z.number().int().min(0).max(10000).default(500),
+  askAnswer: z.string().default(''),
+  askUsage: z
+    .object({ inputTokens: z.number().int().min(0), outputTokens: z.number().int().min(0), estimatedCostUsd: z.number().min(0) })
+    .nullable()
+    .default(null),
+  /** Questions answered for this application; merged into the tracker's Q&A on save. */
+  qa: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
 });
 export type WriteDraft = z.infer<typeof WriteDraftSchema>;
+
+type QA = { question: string; answer: string };
+const qaKey = (q: string) => q.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Adds or replaces answers by question (case- and spacing-insensitive). Newer answers win; order is kept. */
+export function mergeQa(existing: QA[], incoming: QA[]): QA[] {
+  const out = existing.filter((x) => x.question.trim() && x.answer.trim()).map((x) => ({ ...x }));
+  for (const item of incoming) {
+    if (!item.question.trim() || !item.answer.trim()) continue;
+    const i = out.findIndex((x) => qaKey(x.question) === qaKey(item.question));
+    if (i >= 0) out[i] = { question: item.question.trim(), answer: item.answer.trim() };
+    else out.push({ question: item.question.trim(), answer: item.answer.trim() });
+  }
+  return out;
+}
 
 /** Letter results kept in the Write tab's history (generate + revisions). */
 export const MAX_LETTER_HISTORY = 5;

@@ -61,6 +61,8 @@ export interface MessageMap {
   'letter.generate': { req: { draft: WriteDraft; options: LetterOptions }; res: LetterResult };
   /** Edits the current letter according to the instruction (keeps greeting, re-adds the local sign-off). */
   'letter.revise': { req: { draft: WriteDraft; options: LetterOptions; currentLetter: string; instruction: string }; res: LetterResult };
+  /** Ask mode: answers a question (for example from an application form) using the profile and the current job. */
+  'letter.ask': { req: { draft: WriteDraft; question: string; maxChars: number; model: string }; res: LetterResult };
   'letter.shortMessage': { req: { letterText: string; model: string }; res: LetterResult };
   /** Adds or removes the local signature block on a letter without calling a model. */
   'letter.applySignOff': { req: { letterText: string; includeSignOff: boolean }; res: { text: string } };

@@ -4,7 +4,7 @@ import { send } from '../../../messaging/client';
 import { nowIso } from '../../../shared/utils';
 import { type Application, STATUSES } from '../../../storage/schema';
 import { STORAGE_KEYS } from '../../../shared/constants';
-import { AirtableSyncButton, Button, Card, Tag, useToast } from '../../../ui/components';
+import { AirtableSyncButton, Button, Card, CopyButton, Tag, useToast } from '../../../ui/components';
 
 const statusTone = (s: Application['status']): 'grey' | 'primary' | 'success' | 'danger' | 'accent' => (
   s === 'Applied' ? 'primary' : s === 'Offer' ? 'success' : s === 'Rejected' || s === 'Withdrawn' ? 'danger' : s === 'Interview' ? 'accent' : 'grey'
@@ -197,6 +197,22 @@ export function TrackerTab() {
             </div>
             <label className="text-xs text-muted">Notes</label>
             <textarea rows={5} value={selected.notes} onChange={(e) => setSelected({ ...selected, notes: e.target.value })} className="rounded-xl bg-field px-3 py-2 text-sm" />
+            {selected.qa.length > 0 && (
+              <div>
+                <p className="mb-1 text-xs text-muted">Q&amp;A ({selected.qa.length})</p>
+                <ol className="flex flex-col gap-2">
+                  {selected.qa.map((item, i) => (
+                    <li key={`${item.question}-${i}`} className="rounded-xl border border-[var(--card-border)] bg-field px-3 py-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 text-xs font-medium">{item.question}</p>
+                        <CopyButton text={item.answer} variant="ghost" size="sm" className="shrink-0" />
+                      </div>
+                      <p className="mt-1 whitespace-pre-line text-xs text-muted">{item.answer}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => void saveApp(selected)}>Save</Button>
               {selected.jobUrl && <Button variant="secondary" onClick={() => openInNewTab(selected.jobUrl)}>Open job page</Button>}

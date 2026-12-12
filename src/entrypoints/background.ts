@@ -10,10 +10,10 @@ import { chromeKv } from '../storage/kv';
 import { localApplications, localProfile, localSecrets, localSettings, localSnippets } from '../storage/repositories/local';
 import { STORAGE_KEYS } from '../shared/constants';
 import { readVersioned, writeVersioned } from '../storage/versioned';
-import { WriteDraftSchema, jobUrlOf } from '../features/capture/draft';
+import { WriteDraftSchema, jobUrlOf, mergeQa } from '../features/capture/draft';
 import { DuxError } from '../shared/errors';
 import { activeTabInfo, captureActiveTab, guessCompanyWebsite } from '../features/capture/service';
-import { generateLetter, reviseLetter, shortMessage } from '../features/letters/service';
+import { askQuestion, generateLetter, reviseLetter, shortMessage } from '../features/letters/service';
 import { normalizeCompanyOrigin, researchCompany, sameCompanySite, summarizeCompanyText } from '../features/research/service';
 import { applyStatus, dashboard, dueFollowUps, fromCsv, makeApplicationFromDraft, toCsv } from '../features/tracker/service';
 import { buildTagSystemPrompt, buildTagUserPrompt, parseSuggestedTags } from '../features/tracker/tags';
@@ -402,6 +402,11 @@ export default defineBackground(() => {
       void notifyResult('Revised letter ready', letterTitle(draft) || 'Your revised letter is ready in DUX.');
       return res;
     },
+    'letter.ask': async ({ draft, question, maxChars, model }) => {
+      const res = await withKeepAlive(async () => askQuestion(await modelRun(model), await profile.get(), draft, question, maxChars));
+      void notifyResult('Answer ready', question.trim().slice(0, 120) || 'Your answer is ready in DUX.');
+      return res;
+    },
     'letter.shortMessage': async ({ letterText, model }) =>
       withKeepAlive(async () => shortMessage(await modelRun(model), await profile.get(), letterText)),
     'letter.applySignOff': async ({ letterText, includeSignOff }) => ({
@@ -466,6 +471,7 @@ export default defineBackground(() => {
             companySummary: base.companySummary || existing.companySummary,
             coverLetter: base.coverLetter || existing.coverLetter,
             letterVersions: base.letterVersions.length ? base.letterVersions : existing.letterVersions,
+            qa: mergeQa(existing.qa, draft.qa),
             updatedAt: now,
             activity: [...existing.activity, { at: now, text: 'Updated from Write tab' }],
             syncState: 'pending',

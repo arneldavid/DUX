@@ -113,6 +113,14 @@ Notes:
 - The AI writes only the greeting and body; DUX always adds the sign-off itself, so it is never lost or duplicated.
 - The cost line is an estimate from token usage and the prices you entered for the model (OpenRouter's own cost when available; local models are free).
 
+### Ask mode (answer application questions)
+
+1. In card 4, switch from **Cover letter** to **Ask**.
+2. Paste a question from the application form, for example "How many years of experience do you have with React?", and set **Max characters** to match the form's limit (default 500).
+3. Press **Ask AI**. The answer uses only facts from your profile and the job in card 1. If the fact isn't in your profile, DUX says so instead of guessing.
+4. Copy the answer from the **Answer** card. Every answer is listed under **Answered for this application**; click a question to show it again.
+5. **Save to tracker** adds the answers to the application's **Q&A** (also synced to Airtable). Asking the same question again replaces the old answer.
+
 ## Company research (milestone 4)
 
 1. Capture a job first so company name/website are filled.

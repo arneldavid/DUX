@@ -35,6 +35,15 @@ export function clampLetterMaxChars(value: unknown): number {
   return Math.max(LETTER_MAX_CHARS.min, Math.min(LETTER_MAX_CHARS.max, Math.round(n)));
 }
 
+/** Max characters for an Ask answer. Form answers are often short, so the range starts lower than letters. */
+export const ASK_MAX_CHARS = { default: 500, min: 100, max: 3000 } as const;
+
+export function clampAskMaxChars(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(String(value ?? '').replace(/[^\d]/g, ''));
+  if (!Number.isFinite(n) || n <= 0) return ASK_MAX_CHARS.default;
+  return Math.max(ASK_MAX_CHARS.min, Math.min(ASK_MAX_CHARS.max, Math.round(n)));
+}
+
 /** Rough word target for a character budget (English averages about 6 characters per word, spaces included). */
 export function wordsForChars(maxChars: number): number {
   return Math.max(40, Math.round(maxChars / 6 / 10) * 10);

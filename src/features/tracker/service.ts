@@ -1,4 +1,4 @@
-import { jobDescriptionOf, jobUrlOf, type WriteDraft } from '../capture/draft';
+import { jobDescriptionOf, jobUrlOf, mergeQa, type WriteDraft } from '../capture/draft';
 import { nowIso, newId } from '../../shared/utils';
 import { APPLIED_VIA, ApplicationSchema, STATUSES, type Application } from '../../storage/schema';
 
@@ -52,6 +52,7 @@ export function makeApplicationFromDraft(draft: WriteDraft, options?: TrackerSav
     companySummary: draft.companySummary,
     coverLetter: draft.letterText,
     letterVersions: draft.letterVersions,
+    qa: mergeQa([], draft.qa),
     tags: [],
     notes: options?.notes ?? '',
     appliedVia: options?.appliedVia,

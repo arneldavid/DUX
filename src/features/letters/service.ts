@@ -6,10 +6,10 @@ import { nowIso } from '../../shared/utils';
 import type { Profile } from '../../storage/schema';
 import type { WriteDraft } from '../capture/draft';
 import {
-  bodyBudget, buildLetterUserPrompt, buildRevisionSystemPrompt, buildRevisionUserPrompt, buildShortMessagePrompt,
+  bodyBudget, buildAskSystemPrompt, buildAskUserPrompt, buildLetterUserPrompt, fitToChars, buildRevisionSystemPrompt, buildRevisionUserPrompt, buildShortMessagePrompt,
   buildSystemPrompt, cleanModelText, defaultGreeting, finalizeLetter, maxCharsOrDefault, splitGreeting, stripSignOff,
 } from './prompt';
-import type { LetterOptions, LetterResult } from './types';
+import { clampAskMaxChars, type LetterOptions, type LetterResult } from './types';
 
 /** What a letter call needs: something that can complete a chat, the connection (with key) and the chosen model. */
 export interface ModelRun {
@@ -178,6 +178,17 @@ export async function reviseLetter(
   });
   const enforced = await enforceBannedPhrases(run, profile, draft, options, finalized, fallbackGreeting);
   return result(run, enforced.text, [...out.usage, ...enforced.usage]);
+}
+
+/** Ask mode: answers one question from the profile and the current application context. */
+export async function askQuestion(run: ModelRun, profile: Profile, draft: WriteDraft, question: string, maxChars: number): Promise<LetterResult> {
+  const q = question.trim();
+  if (!q) throw new DuxError('bad_request', 'Type a question first.');
+  const limit = clampAskMaxChars(maxChars);
+  const res = await run.ai.complete(run.conn, requestFor(run, buildAskSystemPrompt(profile, limit), buildAskUserPrompt(draft, q)));
+  const text = cleanModelText(res.text);
+  if (!text) throw emptyOutputError(res);
+  return result(run, fitToChars(text, limit), [res]);
 }
 
 export async function shortMessage(run: ModelRun, profile: Profile, letterText: string): Promise<LetterResult> {
