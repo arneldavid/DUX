@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-12 - Extension icon
+
+### Added
+- DUX icon for the browser toolbar and extensions page: an open frame with a pencil and sparkles, in the indigo → violet → pink theme colours. PNGs at 16, 32, 48 and 128 px in `public/icon/`; the source is `docs/assets/icon.svg`.
+
 ## 2026-12-12 - Manual job entry and letter history
 
 ### Added

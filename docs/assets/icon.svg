@@ -1,0 +1,30 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- DUX icon source: open frame + pencil + sparkles, in the design-token gradient (primary â†’ secondary â†’ tertiary).
+       PNGs in public/icon/ (16, 32, 48, 128 px) are rendered from this file. -->
+  <defs>
+    <linearGradient id="dux-frame" gradientUnits="userSpaceOnUse" x1="14" y1="114" x2="118" y2="10">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="0.6" stop-color="#A855F7"/>
+      <stop offset="1" stop-color="#EC4899"/>
+    </linearGradient>
+    <linearGradient id="dux-pencil" gradientUnits="userSpaceOnUse" x1="-40" y1="0" x2="36" y2="0">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#A855F7"/>
+    </linearGradient>
+  </defs>
+
+  <path d="M54 18H34A16 16 0 0 0 18 34V94A16 16 0 0 0 34 110H94A16 16 0 0 0 110 94V78"
+        fill="none" stroke="url(#dux-frame)" stroke-width="10" stroke-linecap="round"/>
+
+  <g transform="translate(58 70) rotate(-45)" fill="url(#dux-pencil)">
+    <path d="M-40 0L-25 -11V11Z" stroke="url(#dux-pencil)" stroke-width="3" stroke-linejoin="round"/>
+    <rect x="-20" y="-11" width="40" height="22" rx="2"/>
+    <rect x="25" y="-11" width="12" height="22" rx="4"/>
+  </g>
+
+  <g fill="url(#dux-frame)">
+    <path d="M100 9Q103.5 24.5 119 28Q103.5 31.5 100 47Q96.5 31.5 81 28Q96.5 24.5 100 9Z"/>
+    <path d="M71 9Q72.8 16.2 80 18Q72.8 19.8 71 27Q69.2 19.8 62 18Q69.2 16.2 71 9Z"/>
+    <path d="M114 50Q115.8 57.2 123 59Q115.8 60.8 114 68Q112.2 60.8 105 59Q112.2 57.2 114 50Z"/>
+  </g>
+</svg>

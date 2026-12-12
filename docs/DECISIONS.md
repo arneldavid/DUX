@@ -98,3 +98,9 @@ Choices that differ from, or add to, SPEC.md, with the reason.
 2. **Editable job description stored on the draft.** `jobForm.description` holds the text the AI reads. It is unset in drafts saved before this change, and then DUX falls back to the captured text, so old drafts behave as before without a schema version bump. `jobForm.jobUrl` works the same way.
 3. **Tracker matching by saved ID.** Hand-typed jobs may have no URL, so the draft remembers the application ID it was saved to (`savedApplicationId`) and matches on that first, then on the job URL.
 4. **History of 5.** The draft's `letterVersions` keeps only the newest 5 results. Restore/Undo copies an earlier text back as the current letter and keeps the history, so it works like undo and redo. Hand edits in the result box are not separate history entries.
+
+## 2026-12-12 - Extension icon
+
+1. **Original artwork.** The user's reference image is a watermarked stock icon, so DUX's icon is a new drawing of the same idea (open rounded frame, diagonal pencil, three sparkles) rather than a copy, using the design-token gradient (#6366F1 → #A855F7 → #EC4899).
+2. **No new dependencies.** The PNGs were rendered once from the SVG source and committed; WXT adds `public/icon/{size}.png` to the manifest automatically. The SVG source lives in `docs/assets/` so it isn't shipped in the extension.
+
