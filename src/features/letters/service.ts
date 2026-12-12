@@ -4,7 +4,7 @@ import { estimateCostUsd, type ModelOption } from '../../shared/models';
 import { PROVIDER_INFO } from '../../shared/providers';
 import { nowIso } from '../../shared/utils';
 import type { Profile } from '../../storage/schema';
-import type { WriteDraft } from '../capture/draft';
+import { jobDescriptionOf, type WriteDraft } from '../capture/draft';
 import {
   bodyBudget, buildAskSystemPrompt, buildAskUserPrompt, buildLetterUserPrompt, fitToChars, buildRevisionSystemPrompt, buildRevisionUserPrompt, buildShortMessagePrompt,
   buildSystemPrompt, cleanModelText, defaultGreeting, finalizeLetter, maxCharsOrDefault, splitGreeting, stripSignOff,
@@ -45,6 +45,31 @@ export function hasRealBody(raw: string, profile: Profile): boolean {
   const { body } = splitGreeting(stripSignOff(cleanModelText(raw), profile));
   const words = body.split(/\s+/).filter(Boolean).length;
   return body.length >= 120 && words >= 20;
+}
+
+const APPLICATION_HEADING = /^(how to apply|to apply|application( process| questions| instructions)?|when (you )?apply(ing)?|in your (application|cover letter|message|reply)|please (answer|include|address|tell us)|screening questions|questions)\b/i;
+const NUMBERED_REQUEST = /^(\d{1,2}\s*[.)]|q\s?\d{1,2}\b)/i;
+
+/**
+ * Counts questions or numbered requests the job post asks applicants to answer: lines starting with "1.", "2)" or "Q1",
+ * or lines ending in "?". Only the application section is scanned when the post has one (for example "How to apply:"),
+ * so FAQ-style questions higher up do not count; otherwise the whole description is scanned.
+ */
+export function countApplicantQuestions(description: string): number {
+  const lines = description.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim().replace(/^[#*\-•\s]+(?=\S)/, '').trim());
+  const start = lines.findIndex((l) => l.length <= 80 && APPLICATION_HEADING.test(l));
+  const scope = start >= 0 ? lines.slice(start + 1) : lines;
+  return scope.filter((l) => l && (NUMBERED_REQUEST.test(l) || /\?["')\]]?$/.test(l))).length;
+}
+
+/** True when the post asks several questions, so the letter may run past the character limit instead of being cut. */
+export const postAsksSeveralQuestions = (description: string): boolean => countApplicantQuestions(description) >= 2;
+
+export const OVER_LIMIT_NOTICE = 'Longer than your character limit because the post asks several questions.';
+
+/** Every "[NEEDS: …]" placeholder left in a letter, in order, without duplicates. */
+export function findNeedsPlaceholders(text: string): string[] {
+  return [...new Set([...text.matchAll(/\[NEEDS:[^\]]*\]/gi)].map((m) => m[0]))];
 }
 
 const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -90,6 +115,7 @@ async function enforceBannedPhrases(
     includeSignOff: draft.includeSignOff,
     maxChars,
     fallbackGreeting,
+    fitToLimit: !postAsksSeveralQuestions(jobDescriptionOf(draft)),
   });
   if (banned.some((p) => hasBannedPhrase(rewritten, p))) {
     throw new DuxError('bad_request', 'The generated letter still includes a blocked phrase. Try again or adjust Phrases to avoid.');
@@ -139,6 +165,7 @@ export async function generateLetter(run: ModelRun, profile: Profile, draft: Wri
     includeSignOff: draft.includeSignOff,
     maxChars,
     fallbackGreeting,
+    fitToLimit: !postAsksSeveralQuestions(jobDescriptionOf(draft)),
   });
   const enforced = await enforceBannedPhrases(run, profile, draft, options, finalized, fallbackGreeting);
   return result(run, enforced.text, [...out.usage, ...enforced.usage]);
@@ -175,6 +202,7 @@ export async function reviseLetter(
     includeSignOff: draft.includeSignOff,
     maxChars,
     fallbackGreeting,
+    fitToLimit: !postAsksSeveralQuestions(jobDescriptionOf(draft)),
   });
   const enforced = await enforceBannedPhrases(run, profile, draft, options, finalized, fallbackGreeting);
   return result(run, enforced.text, [...out.usage, ...enforced.usage]);

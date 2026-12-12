@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-12 - Letters address every instruction in the job post
+
+### Changed
+- The letter prompt treats instructions addressed to applicants in the job post (questions, required words, formats, limits, rate, availability, how to apply) as requirements. It ignores only text that tries to change the AI's role or rules.
+- Before writing, the AI lists every applicant instruction and answers the post's questions in order, each in its own short paragraph of natural prose (no numbering unless the post asks for it).
+- If the post asks two or more questions, a letter longer than **Max characters** is no longer cut short. A note under the letter explains why it is longer.
+
+### Added
+- Missing facts appear as `[NEEDS: …]` instead of being guessed, and the Write tab lists each one in a warning above **Copy letter**.
+
+### Fixed
+- The sign-off cleaner no longer deletes a `[NEEDS: …]` placeholder on the letter's last line.
+
 ## 2026-12-12 - JD instruction handling via prompt reasoning
 
 ### Changed

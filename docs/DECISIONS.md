@@ -2,6 +2,13 @@
 
 Choices that differ from, or add to, SPEC.md, with the reason.
 
+## 2026-12-12 - Letters address every instruction in the job post
+
+1. **Applicant instructions in `<job>` are requirements, not ignored text.** The block is still untrusted: only text that tries to change the model's role, reveal or override the rules is ignored.
+2. **Answers stay prose.** Questions are answered in order, one short paragraph each, without numbering, labels or bullets unless the post asks for them, so the letter still reads like a letter.
+3. **Completeness beats the character limit only when the post asks several questions.** A simple local check (two or more numbered lines, "Q1"-style lines or lines ending in "?", limited to the application section when one is found) turns off the local cut. Otherwise the limit is enforced as before, so ordinary letters are unchanged.
+4. **`[NEEDS: …]` placeholders instead of guesses**, shown as a warning before Copy. The sign-off cleaner never removes a `[NEEDS: …]` line even though it looks like `[Your Name]`.
+
 ## 2026-12-12 - Prompt-first requirement handling
 
 1. **No deterministic JD requirement extractor.** The previous rule-based detector was removed because FAQ/headline questions in job descriptions caused false positives.

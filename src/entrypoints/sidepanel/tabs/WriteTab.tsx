@@ -15,7 +15,8 @@ import { findModel, listModelOptions, resolveModel } from '../../../shared/model
 import { PROVIDERS, PROVIDER_INFO } from '../../../shared/providers';
 import { APPLIED_VIA, type Application, type Settings } from '../../../storage/schema';
 import { ASK_MAX_CHARS, LETTER_MAX_CHARS, clampAskMaxChars, clampLetterMaxChars, wordsForChars } from '../../../features/letters/types';
-import { Button, Card, CopyButton, IconButton, SectionLabel, SegmentedControl, Toggle, UrlField, openInNewTab, useToast } from '../../../ui/components';
+import { OVER_LIMIT_NOTICE, findNeedsPlaceholders, postAsksSeveralQuestions } from '../../../features/letters/service';
+import { Button, Card, CopyButton, IconButton, SectionLabel, SegmentedControl, Tag, Toggle, UrlField, openInNewTab, useToast } from '../../../ui/components';
 import type { PageInfo } from '../usePageInfo';
 import { FieldRow, SOURCE_LABEL, Warnings } from './CapturePreview';
 
@@ -627,6 +628,8 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
   const busySteps = stepsFor(letterBusy ?? 'generate');
   const letterWords = displayLetter.trim() ? displayLetter.trim().split(/\s+/).length : 0;
   const overLimit = displayLetter.length > maxChars;
+  const letterNeeds = findNeedsPlaceholders(displayLetter);
+  const showOverLimitNotice = overLimit && postAsksSeveralQuestions(jobDescription);
   if (!loaded) return <div className="mt-4 h-24 animate-pulse rounded-2xl bg-neutral" aria-label="Loading" />;
 
   return (
@@ -1002,6 +1005,22 @@ export function WriteTab({ page }: { page: PageInfo | null }) {
             </span>
           )}
         </div>
+
+        {!generating && (showOverLimitNotice || letterNeeds.length > 0) && (
+          <div className="mt-2 flex flex-col gap-1" role="status">
+            {showOverLimitNotice && (
+              <p className="rounded-xl bg-field px-3 py-2 text-xs text-muted">{OVER_LIMIT_NOTICE}</p>
+            )}
+            {letterNeeds.length > 0 && (
+              <div className="rounded-xl bg-accent/15 px-3 py-2 text-xs text-ink">
+                <Tag tone="accent">Fill in before sending</Tag>
+                <ul className="mt-1 list-disc pl-4">
+                  {letterNeeds.map((n) => <li key={n}>{n}</li>)}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mt-3 flex items-center justify-between gap-3">
           <CopyButton text={displayLetter} label="Copy letter" disabled={!displayLetter.trim() || letterBusy !== null} onCopied={() => toast('Copied.')} />

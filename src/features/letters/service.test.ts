@@ -3,7 +3,9 @@ import type { AiRequest, AiResponse } from '../../services/ai';
 import type { ModelOption } from '../../shared/models';
 import type { Profile } from '../../storage/schema';
 import { WriteDraftSchema } from '../capture/draft';
-import { askQuestion, generateLetter, reviseLetter, type ModelRun } from './service';
+import {
+  askQuestion, countApplicantQuestions, findNeedsPlaceholders, generateLetter, postAsksSeveralQuestions, reviseLetter, type ModelRun,
+} from './service';
 
 const profile: Profile = {
   resumeText: 'Built products', aboutMeText: '', fullName: 'Jane Doe', signOff: 'Kind regards', phone: '', email: 'jane@x.com', address: '',
@@ -109,5 +111,53 @@ describe('letter service', () => {
     const { run } = runWith(reply(`Dear Sam Lee,\n\n${BODY}`));
     const res = await reviseLetter(run, profile, { ...draft, includeSignOff: false }, options, `Dear Sam Lee,\n\n${BODY}`, 'Shorter');
     expect(res.text).not.toContain('Kind regards');
+  });
+});
+
+describe('applicant question detection', () => {
+  it('counts numbered requests and question lines in the application section only', () => {
+    const jd = [
+      'About us',
+      'What does remote mean at Acme?',
+      'It means work from anywhere.',
+      '',
+      'How to apply:',
+      '1. Tell us about a project you shipped.',
+      '2) What is your hourly rate?',
+      'Q3 When can you start?',
+    ].join('\n');
+    expect(countApplicantQuestions(jd)).toBe(3);
+    expect(postAsksSeveralQuestions(jd)).toBe(true);
+  });
+
+  it('scans the whole post when there is no application heading', () => {
+    expect(postAsksSeveralQuestions('We build tools.\nWhy do you want this role?\nWhat is your availability?')).toBe(true);
+    expect(postAsksSeveralQuestions('We build tools.\nWhy do you want this role?\nSend your CV.')).toBe(false);
+    expect(postAsksSeveralQuestions('Build React apps. Remote.')).toBe(false);
+  });
+
+  it('lists each [NEEDS:] placeholder once, in order', () => {
+    expect(findNeedsPlaceholders('My rate is [NEEDS: hourly rate]. I start [NEEDS: start date]. Again [NEEDS: hourly rate].'))
+      .toEqual(['[NEEDS: hourly rate]', '[NEEDS: start date]']);
+    expect(findNeedsPlaceholders('A finished letter.')).toEqual([]);
+  });
+});
+
+describe('character limit with several questions', () => {
+  const longBody = `${'I answer this question with a full sentence about my work. '.repeat(30).trim()}`;
+  const short = { ...options, maxChars: 500 };
+
+  it('does not cut the letter when the post asks two or more questions', async () => {
+    const qDraft = WriteDraftSchema.parse({ ...draft, jobForm: { ...draft.jobForm, description: 'Apply below.\n1. Why Acme?\n2. What is your rate?' } });
+    const { run } = runWith(reply(`Dear Sam Lee,\n\n${longBody}`));
+    const res = await generateLetter(run, profile, qDraft, short);
+    expect(res.text.length).toBeGreaterThan(500);
+    expect(res.text).toContain(longBody);
+  });
+
+  it('still fits the limit when the post asks fewer than two questions', async () => {
+    const plain = WriteDraftSchema.parse({ ...draft, jobForm: { ...draft.jobForm, description: 'Build React apps. Why Acme?' } });
+    const { run } = runWith(reply(`Dear Sam Lee,\n\n${longBody}`));
+    expect((await generateLetter(run, profile, plain, short)).text.length).toBeLessThanOrEqual(500);
   });
 });

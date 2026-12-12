@@ -113,6 +113,9 @@ Notes:
 - The AI writes only the greeting and body; DUX always adds the sign-off itself, so it is never lost or duplicated.
 - The cost line is an estimate from token usage and the prices you entered for the model (OpenRouter's own cost when available; local models are free).
 - The prompt explicitly tells the model to look for candidate-directed requirements in the job description (questions to address, required words/phrases, strict limits) and to ignore FAQ-style company self-answer sections.
+- When the post asks questions, the letter answers each one in order, in its own short paragraph of natural prose (no numbering unless the post asks for it).
+- If the post asks two or more questions (lines like "1.", "2)", "Q1" or lines ending in "?", in the "How to apply" part when there is one), DUX does not cut a letter that runs past **Max characters**. A short note under the letter says why.
+- When your resume or About me lacks a fact the post asks for (for example your rate), the AI writes `[NEEDS: …]` instead of guessing. DUX lists every such gap above **Copy letter** so you can fill it in before sending.
 
 ### Ask mode (answer application questions)
 
